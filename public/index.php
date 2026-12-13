@@ -12,6 +12,8 @@ declare(strict_types=1);
 use ParcelMap\Config;
 use ParcelMap\Http\App;
 use ParcelMap\Http\Request;
+use ParcelMap\Tiles\CachedTileEndpoint;
+use ParcelMap\Tiles\TileCache;
 
 // A warning printed into the response would corrupt the JSON (and later the binary
 // map tiles), and the development php.ini prints them. Problems go to the log instead;
@@ -37,4 +39,16 @@ if (PHP_SAPI === 'cli-server') {
 
 require __DIR__ . '/../src/autoload.php';
 
-(new App(new Config()))->handle(Request::fromGlobals())->send();
+$config = new Config();
+$request = Request::fromGlobals();
+
+// A map tile that is already in the cache is answered here, before the application with its
+// routes is put together: a map view asks for about twenty tiles and each one should cost as
+// little as possible. Every other request goes the regular way.
+$response = str_starts_with($request->path, '/tiles/')
+    ? (new CachedTileEndpoint(new TileCache($config->tileCacheDir())))->handle($request)
+    : null;
+
+$response ??= (new App($config))->handle($request);
+
+$response->send();
