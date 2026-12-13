@@ -1,0 +1,7 @@
+/vendor/
+/var/*
+!/var/.gitkeep
+/.phpunit.cache/
+/.sync/
+.DS_Store
+Thumbs.db

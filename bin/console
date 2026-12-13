@@ -1,0 +1,19 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use ParcelMap\Cli\Application;
+use ParcelMap\Cli\DoctorCommand;
+use ParcelMap\Cli\Output;
+use ParcelMap\Config;
+use ParcelMap\Environment\PhpIniEditor;
+
+require __DIR__ . '/../src/autoload.php';
+
+$config = new Config();
+
+$application = new Application(new Output());
+$application->add(new DoctorCommand($config, new PhpIniEditor()));
+
+exit($application->run($argv));

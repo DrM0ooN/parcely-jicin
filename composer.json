@@ -1,0 +1,34 @@
+{
+    "name": "danc/parcely-jicin",
+    "description": "Mapa parcel okresu Jičín nad otevřenými daty ČÚZK (interview úloha).",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "ext-pdo_sqlite": "*",
+        "ext-xmlreader": "*",
+        "ext-zip": "*",
+        "ext-zlib": "*",
+        "ext-openssl": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "ParcelMap\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ParcelMap\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "serve": "php -S localhost:8080 -t public public/index.php",
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
