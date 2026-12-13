@@ -5,7 +5,7 @@ informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
 > **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
 > v prohlížeči, vyzkoušené a změřené nad celým okresem (240 katastrálních území, 271 688 parcel).
-> Zbývá doladit pravidla pro oddálenou mapu a závěrečné úpravy (viz historie commitů).
+> Zbývají rozšíření nad rámec zadání a závěrečné úpravy (viz historie commitů).
 
 ## Požadavky
 
@@ -285,9 +285,16 @@ metrů a většina parcel je menší než pixel; posílat je nemá smysl. Pravid
   37 983 m² a 151 930 m² (přiblížení 8).
 - Hranice katastrálních území jsou v každé dlaždici, takže i nejširší pohled má strukturu.
 
-Čtyři pixely jsem vybral měřením na čtyřech výchozích územích. Nad celým okresem jsem pak změřil
-8, 4 i 2 pixely (tabulky jsou v části „Co jsem naměřil: celý okres“); konečná hodnota se z nich
-teprve vybere.
+Čtyři pixely jsem vybral měřením na čtyřech výchozích územích a nad celým okresem jsem je srovnal
+s 8 a 2 pixely (tabulky jsou v části „Co jsem naměřil: celý okres“). **Zůstávají čtyři.** Se dvěma
+pixely vypadá pohled na celý okres skoro stejně, ale první načtení stahuje 1 210 KiB místo 697 KiB
+a největší dlaždice má 1 089 KiB místo 603 KiB. S osmi pixely by se na přiblížení 10 vykreslilo
+jen 45 % plochy okresu.
+
+Jako vodítko jsem si dal, že dlaždice nemá mít před kompresí víc než zhruba 500 KiB. Čtyři
+dlaždice z 12 498 ho přesahují (506 až 603 KiB, na přiblíženích 10 a 11) a nechávám je tak:
+v prohlížeči se to změřit nedalo, dlaždice byly připravené stejně rychle a žádná dlouhá úloha
+se neobjevila. Dostat je pod 500 KiB by šlo jen hrubším zjednodušením tvarů, a to těsně (497 KiB).
 
 **Tvary zjednodušuji o jednu jednotku dlaždice, tedy o osminu pixelu.**
 Dlaždice má 4096 × 4096 jednotek a na obrazovce 512 pixelů. Bod, jehož vypuštění posune hranici
