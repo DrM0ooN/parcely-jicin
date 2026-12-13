@@ -4,7 +4,8 @@ Webová mapa parcel okresu Jičín nad otevřenými daty ČÚZK. Po kliknutí na
 informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
 > **Stav:** rozpracováno. Hotová je kostra aplikace, kontrola prostředí, import dat z ČÚZK
-> do databáze a JSON API; dlaždice a mapa přibývají postupně (viz historie commitů).
+> do databáze, JSON API a vektorové dlaždice; samotná mapa v prohlížeči přibude v dalším kroku
+> (viz historie commitů).
 
 ## Požadavky
 
@@ -66,9 +67,36 @@ neumí UTF-8.
 Za proxy stačí nastavit proměnnou prostředí `HTTPS_PROXY` ve tvaru `http://server:port`. Tuhle cestu
 jsem ale neměl kde vyzkoušet.
 
-## Spuštění
+## Dlaždice mapy
+
+Mapa nedostává všechny parcely najednou, ale po čtvercových výřezech, dlaždicích, ve formátu
+Mapbox Vector Tile. Staví je PHP z databáze. Aby web při prohlížení jen četl hotové soubory,
+připraví se dlaždice předem:
 
 ```
+php bin/console tiles:build
+```
+
+Příkaz projde celé naimportované území pro přiblížení 8 až 16 a dlaždice uloží do `var/tiles/`.
+Pro každé přiblížení vypíše počet dlaždic, kolik z nich je prázdných, velikost před kompresí
+a po ní, největší dlaždici a čas; na konci pět největších dlaždic. Dlaždice, které už hotové
+jsou, přeskočí. S `--force` je postaví znovu, což je potřeba po změně pravidel
+v `src/Tiles/ZoomPolicy.php`.
+
+Po importu, který data změnil, se příkaz pouští znovu: import dlaždice ze starých dat smaže.
+Krok jde i vynechat. Chybějící dlaždici web postaví při prvním požadavku a uloží si ji, jen je
+pak první zobrazení každého místa pomalejší (čísla jsou v zápisníku).
+
+Limit paměti PHP není potřeba zvedat, příkaz si na čtyřech územích vystačil se 4 MiB.
+
+## Spuštění
+
+Celý postup od čistého stažení repozitáře:
+
+```
+php bin/console doctor
+php bin/console import
+php bin/console tiles:build
 php -S localhost:8080 -t public public/index.php
 ```
 
@@ -77,7 +105,7 @@ server spuštěný jako `localhost` u mě poslouchal jen na IPv6 a na `127.0.0.1
 
 ## API
 
-Všechny odpovědi jsou JSON v UTF-8. Souřadnice jsou vždy v pořadí `[zeměpisná délka, šířka]`,
+Odpovědi API jsou JSON v UTF-8. Souřadnice jsou vždy v pořadí `[zeměpisná délka, šířka]`,
 ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
 
 | Adresa | Co vrací |
@@ -85,13 +113,18 @@ ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
 | `GET /api/parcels/{id}` | detail parcely: parcelní číslo, výměra, katastrální území, obec, druh pozemku a způsob využití (kód i český název), jestli na ní stojí budova, datum poslední změny, definiční bod, ohraničující obdélník, geometrie jako GeoJSON a odkaz do Nahlížení do KN |
 | `GET /api/parcels?unit=659541&number=1854` | nejvýš 10 parcel daného katastrálního území, jejichž číslo začíná zadaným textem |
 | `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah |
-| `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat a legenda druhů pozemků s barvami |
+| `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat, přiblížení, pro která existují dlaždice, a legenda druhů pozemků s barvami |
 | `GET /api/health` | jestli backend běží a jestli jsou naimportovaná data |
 
 Chyby mají tvar `{"error": "…"}`: neznámá parcela vrací 404, špatně zadaný parametr 400.
 Dokud nejsou naimportovaná žádná data, API odpovídá prázdnými seznamy a nulovými počty.
 
 Vyzkoušet jde přímo v prohlížeči, například <http://localhost:8080/api/parcels/99632534010>.
+
+Dlaždice mají adresu `GET /tiles/{přiblížení}/{x}/{y}.mvt?v=<verze dat>` a jsou binární (Mapbox
+Vector Tile, posílané s kompresí gzip). Mají dvě vrstvy: `parcels` (identifikátor parcely, druh
+pozemku, výměra) a `units` (hranice katastrálních území s kódem a názvem). Prázdná dlaždice je
+odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 
 ## Struktura projektu
 
@@ -100,12 +133,14 @@ bin/console        vstupní bod pro příkazy z terminálu; tady se skládají o
 public/            webový kořen: front controller (index.php) a statické soubory
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
 src/Api/           JSON API (ParcelApi) a číselníky s českými názvy (CodeList)
-src/Cli/           příkazy pro bin/console (doctor, import)
+src/Cli/           příkazy pro bin/console (doctor, import, tiles:build)
 src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty
 src/Environment/   kontrola a oprava nastavení PHP
 src/Http/          Request, Response, Router a registrace rout (App)
 src/Import/        stažení souborů ČÚZK (HttpDownloader), čtení XML (CpxReader), import území (ParcelImporter)
 src/Storage/       SQLite: připojení a schéma (Database), zápis a čtení parcel (ParcelRepository)
+src/Tiles/         vektorové dlaždice: stavba (TileBuilder a jeho kroky), pravidla přiblížení (ZoomPolicy),
+                   mezipaměť na disku (TileCache) a obě cesty, kudy se dlaždice posílá
 src/Config.php     cesty k datům na jednom místě
 src/autoload.php   načítání tříd (vlastní malý PSR-4 loader)
 tests/             testy (PHPUnit)
@@ -163,7 +198,7 @@ Soubory ČÚZK jsou úplné snímky území, ne změnové dávky. Nejjednodušš
 **Geometrii parcely ukládám jako GeoJSON text v jednom sloupci.**
 Je čitelná v jakémkoli prohlížeči SQLite, PHP ji umí rychle dekódovat a API ji může vrátit tak,
 jak je. Vedle toho je v databázi prostorový index R\*Tree nad obdélníky, které parcely ohraničují.
-Jestli tenhle formát vydrží i generování dlaždic, ukáže až měření.
+Generování dlaždic tenhle formát vydržel: dlaždice přiblížení 16 se z něj postaví za 11 ms.
 
 **Stahuju přes `https://` přímo z PHP, bez rozšíření curl, a ptám se serveru, co se změnilo.**
 Ke každému staženému souboru si uložím hlavičky `ETag` a `Last-Modified` a příště je pošlu zpět.
@@ -189,12 +224,69 @@ Všechny adresy API pak samy od sebe odpoví „žádná data“ a v kódu kvůl
 
 **Verze dat je čas posledního importu.**
 Import u každého území, které změní, zapíše čas. Nejnovější z nich (jen číslice, například
-`20261213135629`) vrací `/api/meta` jako verzi dat. Mapa ji později přidá do adres dlaždic, takže
-prohlížeč po novém importu nepoužije staré dlaždice z mezipaměti.
+`20261213135629`) vrací `/api/meta` jako verzi dat. Je součástí adresy každé dlaždice i názvu
+složky, kde dlaždice leží, takže po novém importu nepoužije staré dlaždice prohlížeč ani server.
 
 **Barvy druhů pozemků jsou v číselníku, ne v JavaScriptu.**
 Soubor `resources/land-types.csv` má vedle českého názvu i barvu. Legenda i mapa si je vezmou
 z `/api/meta`, takže jsou určené na jediném místě.
+
+**Parcely posílám do mapy jako vektorové dlaždice a stavím je v PHP.**
+Jen geometrie parcel čtyř výchozích území má jako GeoJSON 5,7 MiB a celý okres má území 240.
+Poslat to prohlížeči najednou by nebylo plynulé nikdy. S dlaždicemi dostane prohlížeč jen to,
+co je vidět, a v podrobnosti, která dává při daném přiblížení smysl; vykreslí to grafická karta.
+Formát Mapbox Vector Tile je uvnitř protobuf. Dlaždice z něj potřebuje tak málo (celá čísla
+a bloky bajtů s délkou), že ho zapisuji vlastní krátkou třídou a aplikace zůstává bez závislostí.
+
+**Dlaždice vzniká v malých krocích a každý krok je samostatná, otestovaná třída.**
+Převod souřadnic do dlaždice (`Tile`), ořez na dlaždici (`RingClipper`), zaokrouhlení na celá
+čísla, zjednodušení tvaru (`RingSimplifier`), zápis kreslicích příkazů (`GeometryEncoder`)
+a složení vrstvy (`TileLayer`); dohromady je skládá `TileBuilder`. Testy používají oba vzorové
+příklady ze specifikace formátu a hodnoty souřadnic spočítané zvlášť mimo PHP. Hotovou dlaždici
+v testech čte malý dekodér, který s kódem aplikace nesdílí nic.
+
+**Co je v dlaždici při kterém přiblížení.**
+Tohle rozhoduje o plynulosti pohledu na celé území. Při oddálení má jeden pixel obrazovky desítky
+metrů a většina parcel je menší než pixel; posílat je nemá smysl. Pravidla jsou proto tři:
+
+- Od přiblížení 14 je v dlaždici každá parcela.
+- Při menším přiblížení jen parcely, které by na obrazovce zabraly aspoň 4 pixely plochy. Na
+  přiblížení 13 má pixel 6,1 m, hranice tedy vychází na 148 m². O každý stupeň dál pokrývá pixel
+  čtyřikrát větší plochu a hranice roste s ním: 593 m², 2 374 m², 9 496 m² (přiblížení 10),
+  37 983 m² a 151 930 m² (přiblížení 8).
+- Hranice katastrálních území jsou v každé dlaždici, takže i nejširší pohled má strukturu.
+
+Čtyři pixely jsem vybral měřením na čtyřech výchozích územích (tabulka je níž). Pro celý okres
+je to výchozí hodnota, kterou ověřím, až budu mít naimportovaný celý okres.
+
+**Tvary zjednodušuji o jednu jednotku dlaždice, tedy o osminu pixelu.**
+Dlaždice má 4096 × 4096 jednotek a na obrazovce 512 pixelů. Bod, jehož vypuštění posune hranici
+o méně než jednu jednotku, není vidět. Na přiblížení 10 to zmenšilo dlaždice o 43 %, na 12
+o 26 %, na 14 o 13 %. Dvojnásobná tolerance už ubrala jen dalších 4 až 10 %, proto zůstávám u jedné
+jednotky. Poslední přiblížení (16) nezjednodušuji vůbec, protože tyhle dlaždice mapa při dalším
+přibližování zvětšuje; jedna jednotka je tam necelých 10 cm.
+
+**Dlaždici ořezávám s okrajem 64 jednotek.**
+Jednoduchý ořez (Sutherland–Hodgman) spojí rozříznutý tvar podél hrany, kterou řezal. Pro výplň
+je to správně, ale obrys by tam ukázal hranici, která neexistuje. S okrajem 8 pixelů za hranou
+dlaždice leží tyhle spoje mimo viditelnou část.
+
+**Hotové dlaždice leží na disku ve složce pojmenované verzí dat.**
+`var/tiles/<verze dat>/<přiblížení>/<x>/<y>.mvt.gz`, už zkomprimované tak, jak se posílají.
+Import, který něco změní, znamená novou verzi, a tedy novou prázdnou složku: starou dlaždici
+aplikace nemůže poslat ani omylem. Import staré složky navíc smaže. Prázdná dlaždice se ukládá
+jako soubor nulové délky a odpovídá se na ni „204 No Content“; zjistit, že je prázdná, stojí
+stejný dotaz do databáze jako postavit plnou. Stejná verze je i v adrese dlaždice, takže si ji
+prohlížeč smí nechat natrvalo.
+
+**Hotovou dlaždici posílám dřív, než se sestaví zbytek aplikace.**
+Pohled na mapu je asi dvacet dlaždic a vestavěný server PHP je vyřizuje jednu po druhé. Na
+dlaždici, která už je na disku, není potřeba router, databáze ani stavění. `public/index.php`
+se proto nejdřív zeptá třídy `CachedTileEndpoint` a teprve když ta neodpoví, sestaví aplikaci.
+Naměřeno: 1,2 ms místo 3,3 ms na dlaždici.
+
+**Třídy načítá aplikace vždy vlastním autoloaderem, ne autoloaderem Composeru.**
+K tomuhle mě dovedlo měření, viz „Co mě překvapilo“.
 
 ### Co mě překvapilo
 
@@ -231,6 +323,25 @@ z `/api/meta`, takže jsou určené na jediném místě.
   ukončí. V prohlížeči ale funguje a otevře přímo stránku parcely (parcelní číslo, obec,
   katastrální území, číslo LV, výměra, druh pozemku, budova). Údaje o vlastníkovi jsou až za
   přihlášením nebo za CAPTCHA.
+- Každý požadavek trval kolem 7 ms, i ten, který nic nedělá. Statický soubor, který projde
+  stejným `index.php`, přitom trval necelou 1 ms. Rozdíl dělal autoloader Composeru: když
+  existuje složka `vendor/` (tedy po `composer install` kvůli testům), načítal se při každém
+  požadavku a PHP pokaždé znovu překládalo jeho mapu tříd a soubor s funkcemi PHPUnitu, celkem
+  5,5 ms. Aplikace ho nepotřebuje, PHPUnit si ho načte sám. Po změně trvá `/api/health` 1 ms
+  a detail parcely 2,7 ms.
+- Bez opcache stojí každý načtený soubor s třídou 0,13 až 0,34 ms. Aplikace proto skládá objekty
+  až pro tu cestu, která je potřebuje.
+- Dotaz do prostorového indexu R\*Tree nejdřív nevracel nic a nehlásil žádnou chybu. PDO posílá
+  čísla do SQLite jako text; běžný sloupec si je převede zpět, sloupce R\*Tree ne, a SQLite řadí
+  jakýkoli text nad jakékoli číslo. Pomohlo přetypování přímo v dotazu (`CAST(? AS REAL)`).
+- Komprese gzip zmenší dlaždici jen asi o třetinu (největší z 260 na 177 KiB). Geometrie
+  zapsaná jako malé kroky mezi body je úsporná už sama. Nejvyšší stupeň komprese byl proti
+  výchozímu lepší o 0,2 % a 2,5× pomalejší, používám výchozí.
+- Vestavěný server PHP se občas na 10 až 25 ms zadrhne, a to u jakéhokoli požadavku včetně
+  statického souboru, který se k mému kódu vůbec nedostane. Příčinu jsem nenašel. Typická
+  hotová dlaždice trvá 1,2 ms, ale kvůli těm prodlevám je 95 % požadavků „do 13 ms“.
+- Formát dlaždic zatím ověřují jen moje vlastní testy (včetně dvou příkladů ze specifikace).
+  Skutečný důkaz bude až mapa v prohlížeči v dalším kroku.
 
 ### Co jsem naměřil: import
 
@@ -261,11 +372,66 @@ výchozími čtyřmi katastrálními územími. Čas je celý požadavek včetn�
 
 | Co | Medián | 95 % požadavků do | Nejdéle |
 |---|---|---|---|
-| Detail parcely, 200 náhodných parcel | 6,7 ms | 22,5 ms | 31,4 ms |
-| Hledání podle čísla, 10 různých dotazů | 9,7 ms | 16,8 ms | 20,6 ms |
-| `/api/meta`, 10× | 7,4 ms | 14,6 ms | 19,3 ms |
-| `/api/units`, 10× | 7,1 ms | 7,5 ms | 17,3 ms |
-| `/api/health` (bez databáze), 10× | 6,8 ms | 18,0 ms | 24,2 ms |
+| Detail parcely, 200 náhodných parcel | 2,7 ms | 17,9 ms | 30,5 ms |
+| Hledání podle čísla, 10 různých dotazů | 5,6 ms | 14,4 ms | 24,3 ms |
+| `/api/meta`, 10× | 3,3 ms | 3,7 ms | 14,4 ms |
+| `/api/units`, 10× | 3,1 ms | 10,6 ms | 13,5 ms |
+| `/api/health` (bez databáze), 10× | 1,7 ms | 3,3 ms | 11,0 ms |
 
-Detail parcely je tedy stejně rychlý jako adresa, která na databázi vůbec nesahá: většinu času
-tvoří samotné vyřízení požadavku serverem. Před přechodem z režimu WAL byl medián detailu 20,5 ms.
+Medián detailu parcely se vyvíjel takhle: 20,5 ms s režimem WAL, 6,7 ms po přechodu na rollback
+žurnál, 2,7 ms po vyřazení autoloaderu Composeru. Vysoké hodnoty ve sloupcích vpravo jsou náhodné
+prodlevy serveru popsané výše.
+
+### Co jsem naměřil: dlaždice
+
+Všechno 13. 12. 2026 na stejném počítači, výchozí čtyři katastrální území (17 577 parcel).
+
+**Stavba všech dlaždic** příkazem `php bin/console tiles:build` z prázdné mezipaměti:
+
+| Přiblížení | Dlaždic | Z toho prázdných | Před kompresí | Po kompresi | Největší dlaždice | Čas |
+|---|---|---|---|---|---|---|
+| 8 | 1 | 0 | 0,8 KiB | 0,6 KiB | 0,8 KiB | 0,0 s |
+| 9 | 1 | 0 | 3,1 KiB | 2,3 KiB | 3,1 KiB | 0,0 s |
+| 10 | 1 | 0 | 26,7 KiB | 18,0 KiB | 26,7 KiB | 0,1 s |
+| 11 | 1 | 0 | 100,2 KiB | 67,2 KiB | 100,2 KiB | 0,1 s |
+| 12 | 4 | 0 | 264,7 KiB | 180,8 KiB | 159,9 KiB | 0,3 s |
+| 13 | 12 | 2 | 535,5 KiB | 367,0 KiB | 259,8 KiB | 0,7 s |
+| 14 | 35 | 12 | 852,0 KiB | 576,9 KiB | 192,1 KiB | 1,1 s |
+| 15 | 108 | 41 | 980,2 KiB | 691,7 KiB | 77,6 KiB | 2,2 s |
+| 16 | 374 | 156 | 1 274,9 KiB | 955,0 KiB | 27,9 KiB | 5,8 s |
+| **celkem** | **537** | **211** | **4 038,2 KiB** | **2 859,5 KiB** | **259,8 KiB** | **10,4 s** |
+
+Nejvyšší spotřeba paměti 4,0 MiB. Největší je dlaždice 13/4445/2762 se středem Jičína.
+
+**Jak jsem vybral hranici 4 pixelů.** Největší dlaždice a podíl plochy území, který se při daném
+přiblížení vykreslí, pro různé nejmenší velikosti parcely:
+
+| Nejmenší parcela | Přiblížení 10 | Přiblížení 11 | Přiblížení 12 | Přiblížení 13 |
+|---|---|---|---|---|
+| 1 pixel | 90,7 KiB, 76 % plochy | 224,8 KiB, 91 % | 334,1 KiB, 99 % | 320,7 KiB, 100 % |
+| 2 pixely | 56,2 KiB, 64 % | 149,3 KiB, 84 % | 246,7 KiB, 96 % | 299,8 KiB, 99 % |
+| **4 pixely** | **26,7 KiB, 45 %** | **100,2 KiB, 76 %** | **159,9 KiB, 91 %** | **259,8 KiB, 99 %** |
+| 8 pixelů | 10,1 KiB, 24 % | 62,6 KiB, 64 % | 101,0 KiB, 84 % | 190,7 KiB, 96 % |
+
+Čtyři území se na obrazovku vejdou kolem přiblížení 13, kde se při 4 pixelech kreslí 99 % plochy.
+Přiblížení 10 a 11 budou důležitá až pro celý okres, kde bude v jedné dlaždici mnohonásobně víc
+parcel; proto tam nechávám rezervu a konečné číslo určím až z měření celého okresu.
+
+**Posílání dlaždic** vestavěným serverem PHP:
+
+| Co | Výsledek |
+|---|---|
+| Hotová dlaždice (přiblížení 14, 126 KiB po kompresi), 200× | medián 1,2 ms; 95 % do 13,3 ms; nejdéle 24,0 ms |
+| Táž hotová dlaždice běžnou cestou přes celou aplikaci, 200× | medián 3,3 ms; 95 % do 14,6 ms; nejdéle 24,3 ms |
+| Dlaždice přiblížení 16 ve středu města, která ještě není postavená, 20 různých | 22 až 65 ms práce PHP, první požadavek po startu serveru 136 ms |
+| Stavba takové dlaždice bez serveru, v příkazu `tiles:build` | 11 ms |
+| Nejtěžší dlaždice (13/4445/2762), samotná stavba | 233 ms |
+| Obrazovka 20 hotových dlaždic, 6 spojení najednou jako prohlížeč, 30 opakování | medián 25 až 30 ms podle přiblížení; nejhůř 53 ms |
+| Obrazovka 20 hotových dlaždic, jedna po druhé, 30 opakování | medián 73 až 118 ms; nejlépe 24 ms; nejhůř 285 ms |
+| Obrazovka 20 dlaždic, z nichž žádná není postavená | 0,9 až 1,4 s |
+| Celé naimportované území na přiblížení 13: 12 dlaždic, 367 KiB | medián 24 ms |
+
+Obrazovku jsem měřil jako blok 5 × 4 dlaždic kolem středu Jičína na přiblíženích 12 až 16. Rozdíl
+mezi „nejlépe 24 ms“ a mediánem u řady po jedné jsou zmíněné náhodné prodlevy serveru; samotných
+20 dlaždic po 1,2 ms dává právě těch 24 ms. Poslední dva řádky ukazují, proč se dlaždice staví
+předem.
