@@ -58,6 +58,27 @@ final class Tile
     }
 
     /**
+     * All tiles of the given zoom that a box touches, row by row from the north-west.
+     *
+     * @param array{float, float, float, float} $box [minLon, minLat, maxLon, maxLat]
+     *
+     * @return iterable<self>
+     */
+    public static function covering(array $box, int $zoom): iterable
+    {
+        [$minLon, $minLat, $maxLon, $maxLat] = $box;
+        // Rows are counted from the north, so the top-left tile holds the largest latitude.
+        $topLeft = self::containing($minLon, $maxLat, $zoom);
+        $bottomRight = self::containing($maxLon, $minLat, $zoom);
+
+        for ($y = $topLeft->y; $y <= $bottomRight->y; $y++) {
+            for ($x = $topLeft->x; $x <= $bottomRight->x; $x++) {
+                yield new self($zoom, $x, $y);
+            }
+        }
+    }
+
+    /**
      * The area the tile covers, optionally grown on every side.
      *
      * @param int $buffer how far to grow, in tile units (4096 = a whole tile)

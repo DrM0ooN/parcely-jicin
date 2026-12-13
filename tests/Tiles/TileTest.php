@@ -43,6 +43,29 @@ final class TileTest extends TestCase
         self::assertEquals(new Tile(2, 0, 0), Tile::containing(-180.0, 89.0, 2));
     }
 
+    public function testListsTheTilesABoxTouches(): void
+    {
+        // The extent of the four default cadastral units around Jicin.
+        $box = [15.3127541, 50.409878, 15.427923, 50.4648854];
+
+        $atZoom10 = iterator_to_array(Tile::covering($box, 10), false);
+        $atZoom12 = iterator_to_array(Tile::covering($box, 12), false);
+
+        self::assertEquals([new Tile(10, 555, 345)], $atZoom10);
+        // Two columns and two rows, listed row by row.
+        self::assertEquals(
+            [new Tile(12, 2222, 1380), new Tile(12, 2223, 1380), new Tile(12, 2222, 1381), new Tile(12, 2223, 1381)],
+            $atZoom12,
+        );
+    }
+
+    public function testABoxThatIsASinglePointTouchesOneTile(): void
+    {
+        $tiles = iterator_to_array(Tile::covering([self::LON, self::LAT, self::LON, self::LAT], 16), false);
+
+        self::assertEquals([new Tile(16, 35567, 22097)], $tiles);
+    }
+
     public function testBoundsOfATile(): void
     {
         [$minLon, $minLat, $maxLon, $maxLat] = (new Tile(14, 8891, 5524))->bounds();

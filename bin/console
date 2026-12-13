@@ -7,6 +7,7 @@ use ParcelMap\Cli\Application;
 use ParcelMap\Cli\DoctorCommand;
 use ParcelMap\Cli\ImportCommand;
 use ParcelMap\Cli\Output;
+use ParcelMap\Cli\TilesBuildCommand;
 use ParcelMap\Config;
 use ParcelMap\Environment\PhpIniEditor;
 use ParcelMap\Import\CadastralUnitCatalog;
@@ -15,6 +16,9 @@ use ParcelMap\Import\HttpDownloader;
 use ParcelMap\Import\ParcelImporter;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Tiles\TileBuilder;
+use ParcelMap\Tiles\TileCache;
+use ParcelMap\Tiles\ZoomPolicy;
 
 require __DIR__ . '/../src/autoload.php';
 
@@ -22,6 +26,9 @@ require __DIR__ . '/../src/autoload.php';
 // through their constructors. Nothing below opens a file or a connection yet.
 $config = new Config();
 $database = new Database($config->databasePath());
+$parcels = new ParcelRepository($database);
+$tileCache = new TileCache($config->tileCacheDir());
+$zoomPolicy = new ZoomPolicy();
 
 // Companies often allow outgoing traffic only through a proxy and announce it in this variable.
 $proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy') ?: null;
@@ -33,10 +40,11 @@ $application->add(new ImportCommand(
     new ParcelImporter(
         new HttpDownloader(proxy: $proxy),
         new CpxReader(),
-        new ParcelRepository($database),
+        $parcels,
         $config->downloadDir(),
     ),
     $database,
 ));
+$application->add(new TilesBuildCommand($parcels, new TileBuilder($parcels, $zoomPolicy), $tileCache, $zoomPolicy));
 
 exit($application->run($argv));
