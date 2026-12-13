@@ -37,6 +37,13 @@ const OVERVIEW_VEIL = 0.3;
 // How long the colours of the overview take to change into those of the other measure.
 const MEASURE_CHANGE_MS = 600;
 
+// Both flights of the map, to a unit of the overview and to a clicked parcel, move at this
+// speed, so they feel the same. It is MapLibre's own measure (and its default, written out):
+// roughly how many screenfuls the flight covers in a second. The flight has no fixed length:
+// a short hop takes well under a second, a flight across the district and five zooms in
+// takes about two.
+const FLIGHT_SPEED = 1.2;
+
 // A click on a parcel that is small on the screen flies in to it. The flight stops at this zoom
 // at the latest, and it happens only when it would make the parcel at least this many times
 // larger; then the parcel with its margin covers less than about a fifth of the free map
@@ -44,7 +51,6 @@ const MEASURE_CHANGE_MS = 600;
 // the limit of the zoom is one step away, clicking from parcel to parcel leaves the map alone.
 const PARCEL_FLIGHT_MAX_ZOOM = 18;
 const PARCEL_FLIGHT_MIN_GROWTH = 2.25;
-const PARCEL_FLIGHT_MS = 700;
 const PARCEL_FLIGHT_MARGIN_PX = 40;
 
 const SELECTED_COLOR = '#ffe600';
@@ -201,7 +207,11 @@ export function createMap(container, meta, units, overview, handlers) {
     function flyToUnit(unit) {
         const camera = map.cameraForBounds(unit.extent, {padding: 40});
 
-        map.flyTo({center: camera.center, zoom: Math.max(camera.zoom, OVERVIEW_FADE_TO_ZOOM)});
+        map.flyTo({
+            center: camera.center,
+            zoom: Math.max(camera.zoom, OVERVIEW_FADE_TO_ZOOM),
+            speed: FLIGHT_SPEED,
+        });
     }
 
     map.on('mousemove', (event) => pointAt(event.point));
@@ -342,7 +352,7 @@ export function createMap(container, meta, units, overview, handlers) {
             const camera = map.cameraForBounds(box, options);
 
             if (camera !== undefined && 2 ** (camera.zoom - map.getZoom()) >= PARCEL_FLIGHT_MIN_GROWTH) {
-                map.fitBounds(box, {...options, duration: PARCEL_FLIGHT_MS});
+                map.fitBounds(box, {...options, speed: FLIGHT_SPEED});
             }
         },
 

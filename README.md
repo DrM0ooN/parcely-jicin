@@ -919,7 +919,9 @@ přehledu nepřičítám. Konzole prohlížeče zůstala při všech měřeních
 
 **Přílet ke kliknuté parcele.** Okno 1366 × 768. Mapa přiletí jen tehdy, když by se parcela
 na obrazovce zvětšila aspoň 2,25krát, tedy když i s okrajem zabírá méně než asi pětinu volné
-mapy; let trvá 700 ms.
+mapy. Let nemá pevnou délku: stejně jako přílet ke katastrálnímu území v přehledu letí rychlostí,
+kterou MapLibre odvozuje ze vzdálenosti (jedna společná konstanta `FLIGHT_SPEED`), takže krátký
+skok je hotový dřív a dlouhý let trvá déle.
 
 | Co jsem zkusil | Co mapa udělala |
 |---|---|
@@ -932,6 +934,20 @@ mapy; let trvá 700 ms.
 
 Medián snímku byl ve všech případech 6,1 ms, nejdelší snímek 30 ms, žádná dlouhá úloha
 a prázdná konzole.
+
+Jak dlouho oba lety trvají, od kliknutí do konce pohybu:
+
+| Let | Doba | Nejdelší snímek |
+|---|---|---|
+| Přehled: území uprostřed okresu (Jičín), z přiblížení 10,06 na 12,77 | 1,16 s | 24,3 ms |
+| Přehled: území v rohu okresu, z přiblížení 10,06 na 13,88 | 1,80 s | 17,8 ms |
+| Parcela z přiblížení 16 na 18 | 0,90 s | 18,2 ms |
+| Pole z přiblížení 14 na 17,21 | 1,38 s | 24,3 ms |
+| Parcela 254 m² z přiblížení 14 na 18 | 1,72 s | 30,4 ms |
+| Parcela z přiblížení 12,5 na 18 | 2,36 s | 24,2 ms |
+
+Medián snímku 6,1 ms, žádná dlouhá úloha. Původně měl přílet k parcele pevných 700 ms a vedle
+letu k území působil uspěchaně.
 
 **Zvýraznění pod myší a výběr.** Okno 1366 × 768, hotové dlaždice. Skript přejel myší mapu
 dvakrát úhlopříčně po 6 px a pak čtyřikrát rychle (naměřených asi 4 000 px za sekundu). Každý
