@@ -1,11 +1,11 @@
-code,label_cs,iskn_code
-ArableGround,Orná půda,2
-Hopgarden,Chmelnice,3
-Vineyard,Vinice,4
-Garden,Zahrada,5
-Orchard,Ovocný sad,6
-Grassland,Trvalý travní porost,7
-Forest,Lesní pozemek,10
-WaterArea,Vodní plocha,11
-BuiltUpArea,Zastavěná plocha a nádvoří,13
-OtherArea,Ostatní plocha,14
+code,label_cs,iskn_code,color
+ArableGround,Orná půda,2,#d9b36c
+Hopgarden,Chmelnice,3,#9ab83c
+Vineyard,Vinice,4,#a2589b
+Garden,Zahrada,5,#7fc97f
+Orchard,Ovocný sad,6,#f0a35e
+Grassland,Trvalý travní porost,7,#b9dd8c
+Forest,Lesní pozemek,10,#2f7d4a
+WaterArea,Vodní plocha,11,#5aa7d8
+BuiltUpArea,Zastavěná plocha a nádvoří,13,#c0504d
+OtherArea,Ostatní plocha,14,#b3b3b3
