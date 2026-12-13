@@ -116,12 +116,16 @@ Po spuštění se mapa otevře nad vším, co je naimportované.
   katastrální území, obec, výměra, druh pozemku, způsob využití, budova, datum poslední změny
   a odkaz do Nahlížení do KN. Panel zavře křížek, klávesa Esc nebo kliknutí mimo parcely.
 - Poloha mapy je v adrese (`#přiblížení/šířka/délka`), takže pohled jde obnovit nebo poslat dál.
+- Přepínač **Mapa / Letecká** vlevo nahoře mění podklad: mapa OpenStreetMap, nebo letecké snímky
+  ČÚZK (Ortofoto ČR). Na snímku jsou parcely kreslené světleji, aby byl vidět.
 - **Filtr** vlevo nahoře: posuvník „Minimální výměra“ a zaškrtávátko pro každý druh pozemku. Mapa
   ihned skryje parcely, které nevyhovují, a filtr pod ovladači napíše, kolik parcel v celém okrese
   mu odpovídá a kolik hektarů mají dohromady. Nastavený filtr je taky v adrese stránky.
 
-Mapa potřebuje prohlížeč s WebGL 2. Podkladová mapa OpenStreetMap se stahuje z internetu; parcely,
-dlaždice i knihovna, která mapu kreslí, jsou místní a fungují i bez připojení.
+Mapa potřebuje prohlížeč s WebGL 2. Parcely, jejich dlaždice i knihovna, která mapu kreslí, jsou
+místní a fungují i bez připojení. Oba podklady se naopak stahují za běhu z internetu: mapa ze
+serveru OpenStreetMap a letecké snímky přímo ze serveru ČÚZK. Letecký podklad tedy potřebuje
+připojení a běžící službu ČÚZK; když nepůjde, parcely se nad prázdným podkladem zobrazí dál.
 
 Vyzkoušeno je to zatím jen v Chrome 159. Firefox na tomhle počítači není, zbývá ho ověřit.
 
@@ -131,6 +135,7 @@ Vyzkoušeno je to zatím jen v Chrome 159. Firefox na tomhle počítači není, 
 |---|---|---|
 | [MapLibre GL JS](https://maplibre.org/) | 6.22.0, BSD-3-Clause | `public/vendor/maplibre-gl/` (knihovna, její worker, styl a text licence z balíčku `maplibre-gl` na npm). Jediná změna: ze dvou souborů `.mjs` je odstraněný poslední řádek s odkazem na zdrojovou mapu (`sourceMappingURL`), protože zdrojové mapy v repozitáři nejsou a prohlížeč by je marně hledal |
 | Podkladová mapa | © přispěvatelé OpenStreetMap, dlaždice ze serveru `tile.openstreetmap.org` | stahuje se za běhu, uvedeno v rohu mapy |
+| Letecké snímky | Ortofoto ČR, © ČÚZK; veřejná prohlížecí služba `ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer`, podmínky: Zásady užívání dat a služeb Zeměměřického úřadu | stahují se za běhu, a jen když je podklad přepnutý na „Letecká“; uvedeno v rohu mapy |
 | Parcely | © ČÚZK | stahuje příkaz `import`, uvedeno v rohu mapy |
 
 ## API
@@ -386,6 +391,40 @@ desítky hektarů byla na většině své délky k ničemu.
 Filtr je i v adrese stránky (`?minArea=5000&landTypes=ArableGround,Forest`), vedle polohy mapy,
 kterou si za `#` spravuje MapLibre. Při oddálení se filtr skládá s pravidlem dlaždic: parcely,
 které v dlaždici nejsou, nezobrazí žádný filtr.
+
+**Letecký snímek se načítá živě ze služby ČÚZK.**
+Parcely jsou stažené předem, protože jich je čtvrt milionu a služba je vydává po malých dávkách.
+U leteckých snímků je to naopak: ČÚZK je nabízí jako hotové dlaždice ve stejném kladu, jaký
+používá OpenStreetMap, a stahovat si předem snímky celého okresu by znamenalo gigabajty dat.
+Přepínač „Mapa / Letecká“ proto jen vymění zdroj podkladových dlaždic. Dokud je vybraná mapa,
+na server ČÚZK nejde jediný dotaz.
+
+Než jsem službu použil, ověřil jsem si tohle:
+
+- Popis služby na jejím serveru (`…/ORTOFOTO_WM/MapServer?f=pjson`): veřejná dlaždicová služba
+  v souřadnicovém systému Web Mercator, dlaždice 256 × 256 pixelů, jako autorská práva uvádí
+  „© ČÚZK“. Tak je taky uvedená v rohu mapy.
+- Metadatový záznam služby v Národním geoportálu (`CZ-CUZK-AGS-ORTOFOTO-MERCATOR`): veřejný
+  přístup bez omezení, jako podmínky užití odkazuje na dokument „Zásady užívání dat a služeb
+  Zeměměřického úřadu“.
+- Ten dokument (z 23. 3. 2026, č. j. ZÚ-01256/2026-13310) jsem přečetl celý. Ortofoto České
+  republiky je od 1. 7. 2023 poskytované bezplatně jako otevřená data (bod 1.2) a síťové služby
+  nad prostorovými daty jsou bezúplatné; úřad jen může technicky zabránit tomu, kdo je
+  nepřiměřeně přetěžuje (bod 7.3). Prohlížení mapy jedním člověkem takové přetěžování není.
+- Adresu dlaždice a nejhlubší přiblížení jsem vyzkoušel šesti dotazy na jednu dlaždici nad
+  Jičínem: adresa má tvar `tile/{přiblížení}/{řádek}/{sloupec}`, dlaždice jsou JPEG, na
+  přiblížení 20 ještě existují a na přiblížení 21 server odpoví 404. Server posílá hlavičku,
+  která dovoluje načítat dlaždice z jiné stránky, a nechává je prohlížeči uložit na den.
+
+Co se mi ověřit nepodařilo: stránku „Podmínky poskytování prostorových dat ČÚZK“ na
+`www.cuzk.gov.cz` se mi z tohoto počítače nepodařilo otevřít (spojení pokaždé spadlo). Licenci
+Creative Commons CC BY 4.0, pod kterou má ČÚZK otevřená data vydávat, jsem tak našel jen jako
+zmínku v technické zprávě k Ortofotu ČR, ne v celém znění podmínek. Doplním při závěrečné
+kontrole licencí.
+
+Na snímku jsou parcely kreslené jinak než na mapě: výplň je jen lehký barevný nádech, hranice
+jsou bílé a vybraná parcela má žlutý obrys. Tmavé hranice se na fotografii polí a střech ztrácely
+a sytá výplň zakrývala to, kvůli čemu si snímek člověk zapíná.
 
 ### Co mě překvapilo
 
@@ -723,3 +762,15 @@ těchto měřeních 0,9 ms.
 Medián snímku při změnách filtru zůstal 6,1 ms a prohlížeč nenahlásil žádnou dlouhou úlohu.
 Jednou jsem naměřil jediný snímek dlouhý 164 ms (přiblížení 16, první změna); zopakovat se mi
 ho nepodařilo.
+
+**Letecký snímek.** Okno 1366 × 768, měřeno v prohlížeči.
+
+| Co | Hodnota |
+|---|---|
+| Dotazy na server ČÚZK, dokud je vybraná mapa | 0 |
+| Dlaždice snímku po přepnutí na přiblížení 16,5 | 40 |
+| Dlaždice snímku pro jeden pohled na přiblížení 12 / 14 / 18 / 20 | 28 (795 KiB) / 28 (775 KiB) / 24 (551 KiB) / 12 (194 KiB) |
+| Dlaždice snímku pro pohled na celý okres | 24 (1 007 KiB) |
+| Odpověď serveru ČÚZK na jednu dlaždici (šest zkušebních dotazů) | 0,09 až 0,14 s |
+
+Žádný dotaz na dlaždici snímku neselhal a konzole prohlížeče zůstala prázdná.
