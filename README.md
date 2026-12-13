@@ -730,8 +730,7 @@ Při práci na úloze jsem používal Claude.
 
 ### Kolik času to zabralo
 
-> **DOPLNIT PŘED ODESLÁNÍM:** celkem ___ hodin. (Zadání počítá se 4 až 12 hodinami; pokud to
-> bylo víc, patří sem i věta proč.)
+Na úloze jsem strávil zhruba 5 hodin.
 
 ### Co jsem naměřil: import
 
