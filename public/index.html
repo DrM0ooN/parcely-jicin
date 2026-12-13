@@ -17,6 +17,14 @@
     <main class="stage">
         <div id="map" class="map"></div>
 
+        <details id="legend" class="legend" open hidden>
+            <summary>Druhy pozemků</summary>
+            <ul id="legend-list" class="legend__list"></ul>
+            <p id="zoom-hint" class="legend__hint" hidden>
+                Při tomto oddálení jsou vidět jen větší parcely. Všechny se zobrazí po přiblížení.
+            </p>
+        </details>
+
         <div id="message" class="message" role="status">Načítám mapu…</div>
     </main>
 

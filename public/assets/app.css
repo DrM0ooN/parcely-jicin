@@ -63,6 +63,7 @@ body {
 }
 
 /* What all boxes floating above the map have in common. */
+.legend,
 .message {
     position: absolute;
     z-index: 2;
@@ -70,6 +71,48 @@ body {
     background: #fff;
     border-radius: 6px;
     box-shadow: var(--card-shadow);
+}
+
+/* Colours of the land types. */
+.legend {
+    bottom: 10px;
+    left: 10px;
+    max-width: 17rem;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.87rem;
+}
+
+.legend summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.legend__list {
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.legend__list li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.1rem 0;
+}
+
+.legend__swatch {
+    flex: none;
+    width: 0.95rem;
+    height: 0.95rem;
+    border: 1px solid rgb(0 0 0 / 35%);
+    border-radius: 2px;
+}
+
+.legend__hint {
+    margin: 0.5rem 0 0.1rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #d8dee4;
+    color: #57606a;
 }
 
 /* "Loading", "no data yet" and errors, in the middle of the map. */

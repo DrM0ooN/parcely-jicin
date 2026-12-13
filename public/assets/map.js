@@ -17,8 +17,9 @@ const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
  * @param {HTMLElement} container
  * @param {object} meta the answer of GET /api/meta
  * @param {object[]} units the units of GET /api/units
+ * @param {{onZoom: (zoom: number) => void}} handlers
  */
-export function createMap(container, meta, units) {
+export function createMap(container, meta, units, handlers) {
     const map = new maplibregl.Map({
         container,
         style: mapStyle(meta, units),
@@ -39,6 +40,9 @@ export function createMap(container, meta, units) {
     map.keyboard.disableRotation();
     map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
     map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-right');
+
+    map.on('zoom', () => handlers.onZoom(map.getZoom()));
+    handlers.onZoom(map.getZoom());
 }
 
 /**

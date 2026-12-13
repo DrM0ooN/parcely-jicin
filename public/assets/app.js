@@ -1,10 +1,13 @@
-// Entry point of the page: asks the backend what there is to show, then creates the map.
+// Entry point of the page: asks the backend what there is to show, then puts the map
+// and the legend together.
 
 import {getJson} from './api.js';
 import {formatDate, formatNumber} from './format.js';
+import {renderLegend, showZoomHint} from './legend.js';
 import {createMap} from './map.js';
 
 const messageBox = document.getElementById('message');
+const legend = document.getElementById('legend');
 
 start();
 
@@ -34,8 +37,13 @@ async function start() {
         `Katastrálních území: ${formatNumber(meta.unitCount)} · Parcel: ${formatNumber(meta.parcelCount)}`
         + ` · Import: ${formatDate(meta.importedAt)}`;
 
+    renderLegend(legend, meta.landTypes);
+
     try {
-        createMap(document.getElementById('map'), meta, units);
+        createMap(document.getElementById('map'), meta, units, {
+            // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
+            onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
+        });
     } catch (error) {
         // MapLibre needs WebGL 2; without it there is nothing to draw with.
         showMessage('Mapu se nepodařilo spustit', [`Prohlížeč hlásí: ${error.message}`], true);
