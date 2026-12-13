@@ -10,9 +10,11 @@ use ParcelMap\Domain\Parcel;
 use UnexpectedValueException;
 
 /**
- * Writes parcels to the database, one cadastral unit at a time.
+ * Parcels in the database: written one cadastral unit at a time by the
+ * import, read by the API.
  *
- * Read methods for the API and the tile builder are added in later steps.
+ * The read methods return database rows as they are (column names as keys).
+ * Turning them into the JSON the frontend sees is the job of the API.
  */
 final class ParcelRepository
 {
@@ -154,6 +156,104 @@ final class ParcelRepository
         return [
             'parcelCount' => (int) $row['parcel_count'],
             'sourceLastModified' => $row['source_last_modified'],
+        ];
+    }
+
+    /**
+     * One parcel with everything the detail panel shows, or null when the id is unknown.
+     *
+     * The bounding box comes from the spatial index. Its numbers are rounded
+     * outwards by a fraction of a metre, which is fine for its purpose:
+     * telling the map which area to show.
+     *
+     * @return array<string, mixed>|null the parcel columns plus cadastral_unit_name, municipality_name
+     *                                   and min_lon, min_lat, max_lon, max_lat
+     */
+    public function findParcel(int $id): ?array
+    {
+        $statement = $this->database->pdo()->prepare(
+            'SELECT p.*, u.name AS cadastral_unit_name, m.name AS municipality_name,
+                    b.min_lon, b.min_lat, b.max_lon, b.max_lat
+               FROM parcel p
+               JOIN cadastral_unit u ON u.code = p.cadastral_unit_code
+               JOIN municipality m ON m.code = p.municipality_code
+               JOIN parcel_bbox b ON b.id = p.id
+              WHERE p.id = ?',
+        );
+        $statement->execute([$id]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * Parcels of one cadastral unit whose number starts with $labelPrefix.
+     *
+     * Parcel numbers repeat across cadastral units, so a number alone does
+     * not identify a parcel; the unit is always part of the question.
+     * Shorter numbers come first: typing "12" lists "12" before "120" and "12/3".
+     *
+     * @return list<array<string, mixed>> id, label, cadastral_unit_code, cadastral_unit_name, ref_lon, ref_lat
+     *                                    and min_lon, min_lat, max_lon, max_lat
+     */
+    public function searchParcels(int $cadastralUnitCode, string $labelPrefix, int $limit): array
+    {
+        // The user's text is data, not a pattern: % and _ in it must match themselves.
+        $pattern = addcslashes($labelPrefix, '\\%_') . '%';
+
+        $statement = $this->database->pdo()->prepare(
+            "SELECT p.id, p.label, p.cadastral_unit_code, u.name AS cadastral_unit_name, p.ref_lon, p.ref_lat,
+                    b.min_lon, b.min_lat, b.max_lon, b.max_lat
+               FROM parcel p
+               JOIN cadastral_unit u ON u.code = p.cadastral_unit_code
+               JOIN parcel_bbox b ON b.id = p.id
+              WHERE p.cadastral_unit_code = ? AND p.label LIKE ? ESCAPE '\\'
+              ORDER BY length(p.label), p.label
+              LIMIT ?",
+        );
+        $statement->execute([$cadastralUnitCode, $pattern, $limit]);
+
+        return $statement->fetchAll();
+    }
+
+    /**
+     * The imported cadastral units, without their outlines.
+     *
+     * SQLite compares text byte by byte, so names starting with an accented
+     * letter ("Češov") sort after "Z". Whoever shows the list to a person
+     * should sort it again by Czech rules.
+     *
+     * @return list<array<string, mixed>> code, name, parcel_count, min_lon, min_lat, max_lon, max_lat
+     */
+    public function units(): array
+    {
+        return $this->database->pdo()
+            ->query('SELECT code, name, parcel_count, min_lon, min_lat, max_lon, max_lat FROM cadastral_unit ORDER BY name')
+            ->fetchAll();
+    }
+
+    /**
+     * Totals over everything that is imported.
+     *
+     * @return array{unitCount: int, parcelCount: int, extent: array{float, float, float, float}|null,
+     *               lastImportedAt: string|null} extent is [minLon, minLat, maxLon, maxLat], null without parcels
+     */
+    public function summary(): array
+    {
+        $row = $this->database->pdo()->query(
+            'SELECT COUNT(*) AS unit_count, COALESCE(SUM(parcel_count), 0) AS parcel_count,
+                    MIN(min_lon) AS min_lon, MIN(min_lat) AS min_lat, MAX(max_lon) AS max_lon, MAX(max_lat) AS max_lat,
+                    MAX(imported_at) AS last_imported_at
+               FROM cadastral_unit',
+        )->fetch();
+
+        return [
+            'unitCount' => (int) $row['unit_count'],
+            'parcelCount' => (int) $row['parcel_count'],
+            'extent' => $row['min_lon'] === null
+                ? null
+                : [$row['min_lon'], $row['min_lat'], $row['max_lon'], $row['max_lat']],
+            'lastImportedAt' => $row['last_imported_at'],
         ];
     }
 

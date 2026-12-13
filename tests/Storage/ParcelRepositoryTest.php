@@ -164,17 +164,140 @@ final class ParcelRepositoryTest extends TestCase
         $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(10, unit: self::HOLIN)], null);
     }
 
+    public function testFindsAParcelWithTheNamesOfItsUnitAndMunicipality(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, [[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]),
+        ], null);
+
+        $row = $this->repository->findParcel(1);
+
+        self::assertNotNull($row);
+        self::assertSame('1', $row['label']);
+        self::assertSame(self::JICIN, $row['cadastral_unit_code']);
+        self::assertSame('Jičín', $row['cadastral_unit_name']);
+        self::assertSame('Jičín', $row['municipality_name']);
+        self::assertSame('Garden', $row['land_type']);
+        self::assertStringStartsWith('{"type":"Polygon"', $row['geometry']);
+        // These coordinates are exact in 32-bit floats, so the index returns them unchanged.
+        self::assertSame([15.25, 50.5, 15.5, 50.75], [$row['min_lon'], $row['min_lat'], $row['max_lon'], $row['max_lat']]);
+    }
+
+    public function testAnUnknownParcelIsNull(): void
+    {
+        self::assertNull($this->repository->findParcel(1));
+    }
+
+    public function testSearchesByTheStartOfTheParcelNumberWithinOneUnit(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, label: '120'),
+            $this->parcel(2, label: '12/3'),
+            $this->parcel(3, label: '12'),
+            $this->parcel(4, label: '312'),
+            $this->parcel(5, label: 'st. 12'),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(10, unit: self::HOLIN, label: '12'),
+        ], null);
+
+        $found = $this->repository->searchParcels(self::JICIN, '12', 10);
+
+        self::assertSame(['12', '120', '12/3'], array_column($found, 'label'));
+        self::assertSame([3, 1, 2], array_column($found, 'id'));
+        self::assertSame('Jičín', $found[0]['cadastral_unit_name']);
+        self::assertArrayHasKey('min_lon', $found[0]);
+        self::assertArrayNotHasKey('geometry', $found[0]);
+    }
+
+    public function testSearchIgnoresTheCaseOfLetters(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1, label: 'st. 12')], null);
+
+        self::assertCount(1, $this->repository->searchParcels(self::JICIN, 'ST. 1', 10));
+    }
+
+    public function testSearchReturnsNoMoreThanTheLimit(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, label: '10'),
+            $this->parcel(2, label: '11'),
+            $this->parcel(3, label: '12'),
+        ], null);
+
+        self::assertSame(['10', '11'], array_column($this->repository->searchParcels(self::JICIN, '1', 2), 'label'));
+    }
+
+    public function testSearchTreatsWildcardCharactersAsOrdinaryText(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1, label: '120')], null);
+
+        self::assertSame([], $this->repository->searchParcels(self::JICIN, '%', 10));
+        self::assertSame([], $this->repository->searchParcels(self::JICIN, '1_0', 10));
+    }
+
+    public function testListsTheImportedUnits(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, [[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(10, unit: self::HOLIN),
+            $this->parcel(11, unit: self::HOLIN),
+        ], null);
+
+        self::assertSame(
+            [
+                [
+                    'code' => self::HOLIN, 'name' => 'Holín', 'parcel_count' => 2,
+                    'min_lon' => 15.0, 'min_lat' => 50.0, 'max_lon' => 15.1, 'max_lat' => 50.1,
+                ],
+                [
+                    'code' => self::JICIN, 'name' => 'Jičín', 'parcel_count' => 1,
+                    'min_lon' => 15.25, 'min_lat' => 50.5, 'max_lon' => 15.5, 'max_lat' => 50.75,
+                ],
+            ],
+            $this->repository->units(),
+        );
+    }
+
+    public function testSummarisesEverythingImported(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, [[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(10, unit: self::HOLIN),
+            $this->parcel(11, unit: self::HOLIN),
+        ], null);
+
+        $summary = $this->repository->summary();
+
+        self::assertSame(2, $summary['unitCount']);
+        self::assertSame(3, $summary['parcelCount']);
+        self::assertSame([15.0, 50.0, 15.5, 50.75], $summary['extent']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $summary['lastImportedAt']);
+    }
+
+    public function testTheSummaryOfAnEmptyDatabaseHasNoExtent(): void
+    {
+        self::assertSame(
+            ['unitCount' => 0, 'parcelCount' => 0, 'extent' => null, 'lastImportedAt' => null],
+            $this->repository->summary(),
+        );
+    }
+
     /**
      * @param list<array{float, float}>|null $ring
      */
-    private function parcel(int $id, ?array $ring = null, int $unit = self::JICIN): Parcel
+    private function parcel(int $id, ?array $ring = null, int $unit = self::JICIN, ?string $label = null): Parcel
     {
         return new Parcel(
             id: $id,
             cadastralUnitCode: $unit,
             municipalityCode: 572659,
             municipalityName: 'Jičín',
-            label: (string) $id,
+            label: $label ?? (string) $id,
             areaM2: 100,
             landType: 'Garden',
             landUse: null,
