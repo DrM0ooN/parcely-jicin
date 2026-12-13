@@ -3,6 +3,8 @@
 
 import * as maplibregl from '/vendor/maplibre-gl/maplibre-gl.mjs';
 
+import {createFader} from './fade.js';
+
 // Name of the tile source, and of the two layers PHP puts into every tile (see TileBuilder).
 const SOURCE = 'cadastre';
 const PARCELS = 'parcels';
@@ -44,10 +46,16 @@ const PARCEL_FLIGHT_MARGIN_PX = 40;
 const SELECTED_COLOR = '#ffe600';
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
-// "Feature state" is a note the page attaches to a parcel by its id. The layers below read
-// it, so highlighting a parcel is one cheap call and no tile is loaded or parsed again.
+// How long a highlight takes to appear and to go away.
+const HIGHLIGHT_FADE_MS = 150;
+
+// "Feature state" is a note the page attaches to a parcel or a unit by its id. The layers below
+// read it, so highlighting is one cheap call and no tile is loaded or parsed again.
 // A parcel cut in two by a tile border has the same id in both tiles and lights up whole.
-const isHovered = ['boolean', ['feature-state', 'hover'], false];
+// "hover" is how strongly the thing under the mouse is lit, from 0 to 1 (see fade.js); "around"
+// is the same for the unit that lies around the parcel under the mouse.
+const hoverLevel = ['number', ['feature-state', 'hover'], 0];
+const aroundLevel = ['number', ['feature-state', 'around'], 0];
 const isSelected = ['boolean', ['feature-state', 'selected'], false];
 
 /**
@@ -101,19 +109,28 @@ export function createMap(container, meta, units, overview, handlers) {
         }
     }
 
-    /** The id of the topmost feature of a layer under a point of the screen, or null. */
-    function featureAt(point, layer) {
-        const [feature] = map.queryRenderedFeatures(point, {layers: [layer]});
+    // Three highlights, each on one thing at a time: the parcel under the mouse, the unit under
+    // the mouse (in the overview), and the unit around the parcel under the mouse.
+    const lightParcel = createFader(HIGHLIGHT_FADE_MS, (id, level) => setState(PARCELS, id, {hover: level}));
+    const lightUnit = createFader(HIGHLIGHT_FADE_MS, (code, level) => setState(UNITS, code, {hover: level}));
+    const lightUnitAround = createFader(HIGHLIGHT_FADE_MS, (code, level) => setState(UNITS, code, {around: level}));
 
-        return feature === undefined ? null : feature.id;
+    /**
+     * What lies under a point of the screen: the id of the parcel and the code of the unit,
+     * each null when there is none. One question to the map answers both.
+     */
+    function under(point) {
+        const features = map.queryRenderedFeatures(point, {layers: ['parcel-fill', 'unit-area']});
+        const idIn = (layer) => features.find((feature) => feature.layer.id === layer)?.id ?? null;
+
+        return {parcel: idIn('parcel-fill'), unit: idIn('unit-area')};
     }
 
-    function hoverParcel(id) {
-        if (id !== hoveredParcelId) {
-            setState(PARCELS, hoveredParcelId, {hover: false});
-            setState(PARCELS, id, {hover: true});
-            hoveredParcelId = id;
-        }
+    /** @param {number|null} id the parcel under the mouse; @param {number|null} unitCode the unit it lies in */
+    function hoverParcel(id, unitCode) {
+        hoveredParcelId = id;
+        lightParcel(id);
+        lightUnitAround(id === null ? null : unitCode);
     }
 
     function hoverUnit(code, point) {
@@ -121,11 +138,8 @@ export function createMap(container, meta, units, overview, handlers) {
             return;
         }
 
-        if (code !== hoveredUnitCode) {
-            setState(UNITS, hoveredUnitCode, {hover: false});
-            setState(UNITS, code, {hover: true});
-            hoveredUnitCode = code;
-        }
+        hoveredUnitCode = code;
+        lightUnit(code);
 
         // The card follows the mouse, so the page hears about every move, not only about a new unit.
         handlers.onUnitHover(code === null ? null : unitsByCode.get(code) ?? null, code === null ? null : point);
@@ -137,19 +151,21 @@ export function createMap(container, meta, units, overview, handlers) {
     }
 
     function pointAt(point) {
+        const {parcel, unit} = under(point);
+
         if (leads()) {
-            hoverParcel(null);
-            hoverUnit(featureAt(point, 'unit-hover'), point);
+            hoverParcel(null, null);
+            hoverUnit(unit, point);
         } else {
             hoverUnit(null, null);
-            hoverParcel(featureAt(point, 'parcel-fill'));
+            hoverParcel(parcel, unit);
         }
 
         map.getCanvas().style.cursor = hoveredParcelId === null && hoveredUnitCode === null ? '' : 'pointer';
     }
 
     function pointAtNothing() {
-        hoverParcel(null);
+        hoverParcel(null, null);
         hoverUnit(null, null);
         map.getCanvas().style.cursor = '';
     }
@@ -175,8 +191,10 @@ export function createMap(container, meta, units, overview, handlers) {
     map.on('mouseout', pointAtNothing);
 
     map.on('click', (event) => {
+        const underMouse = under(event.point);
+
         if (leads()) {
-            const unit = unitsByCode.get(featureAt(event.point, 'unit-hover'));
+            const unit = unitsByCode.get(underMouse.unit);
 
             handlers.onEmptyClick();
 
@@ -187,12 +205,10 @@ export function createMap(container, meta, units, overview, handlers) {
             return;
         }
 
-        const id = featureAt(event.point, 'parcel-fill');
-
-        if (id === null) {
+        if (underMouse.parcel === null) {
             handlers.onEmptyClick();
         } else {
-            handlers.onParcelClick(id);
+            handlers.onParcelClick(underMouse.parcel);
         }
     });
 
@@ -214,8 +230,11 @@ export function createMap(container, meta, units, overview, handlers) {
             map.setLayoutProperty('aerial', 'visibility', visibility(view.base === 'aerial'));
             map.setPaintProperty('parcel-fill', 'fill-opacity', parcelFillOpacity(view));
             map.setLayerZoomRange('parcel-fill', parcelsFromZoom(view), 24);
+            map.setLayerZoomRange('parcel-hover-tint', parcelsFromZoom(view), 24);
             map.setPaintProperty('parcel-outline', 'line-color', parcelOutlineColor(view.base));
+            map.setPaintProperty('parcel-hover', 'line-color', highlightColor(view.base));
             map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(view.base));
+            map.setPaintProperty('unit-emphasis', 'line-color', highlightColor(view.base));
 
             for (const measure of overview.measures) {
                 map.setLayoutProperty(overviewLayer(measure.key), 'visibility', visibility(view.overview));
@@ -247,8 +266,9 @@ export function createMap(container, meta, units, overview, handlers) {
             const filter = conditions.length === 0 ? null : ['all', ...conditions];
 
             styleLoaded.then(() => {
-                map.setFilter('parcel-fill', filter);
-                map.setFilter('parcel-outline', filter);
+                for (const layer of ['parcel-fill', 'parcel-outline', 'parcel-hover-tint', 'parcel-hover']) {
+                    map.setFilter(layer, filter);
+                }
             });
         },
 
@@ -394,6 +414,35 @@ function mapStyle(meta, units, measures, view) {
                     ],
                 },
             },
+            // The parcel under the mouse: a light tint and, from the zoom where parcels have
+            // outlines, a crisp outline. Both layers are drawn for every parcel and can be seen
+            // only on the one whose "hover" is above 0. Each has the same zoom range and filter
+            // as the layer above it, so MapLibre prepares the shapes of the parcels once for
+            // both; an outline layer of its own for the lower zooms doubled the time the
+            // tiles of zoom 12 and 13 took to get ready.
+            {
+                id: 'parcel-hover-tint',
+                type: 'fill',
+                source: SOURCE,
+                'source-layer': PARCELS,
+                minzoom: parcelsFromZoom(view),
+                paint: {
+                    'fill-color': '#ffffff',
+                    'fill-opacity': ['*', 0.3, hoverLevel],
+                },
+            },
+            {
+                id: 'parcel-hover',
+                type: 'line',
+                source: SOURCE,
+                'source-layer': PARCELS,
+                minzoom: OUTLINES_FROM_ZOOM,
+                paint: {
+                    'line-color': highlightColor(view.base),
+                    'line-width': 2.5,
+                    'line-opacity': hoverLevel,
+                },
+            },
             // One layer per measure, of which one is opaque at a time; see setMeasure().
             ...measures.map((measure) => ({
                 id: overviewLayer(measure.key),
@@ -418,28 +467,29 @@ function mapStyle(meta, units, measures, view) {
                     'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
                 },
             },
-            // The unit under the mouse: lighter, with a strong outline. The layer covers every
-            // unit with a fill that cannot be seen, which is also what the mouse is tested against.
+            // The whole area of every unit, invisible except for a light tint on the unit under
+            // the mouse in the overview. The mouse is tested against this layer to learn which
+            // unit it is over, at every zoom.
             {
-                id: 'unit-hover',
+                id: 'unit-area',
                 type: 'fill',
                 source: SOURCE,
                 'source-layer': UNITS,
-                maxzoom: OVERVIEW_FADE_TO_ZOOM,
                 paint: {
                     'fill-color': '#ffffff',
-                    'fill-opacity': ['case', isHovered, 0.25, 0],
+                    'fill-opacity': ['*', 0.25, hoverLevel],
                 },
             },
+            // A strong boundary around the unit under the mouse, or around the parcel under the mouse.
             {
-                id: 'unit-hover-outline',
+                id: 'unit-emphasis',
                 type: 'line',
                 source: SOURCE,
                 'source-layer': UNITS,
-                maxzoom: OVERVIEW_FADE_TO_ZOOM,
                 paint: {
-                    'line-color': '#111111',
-                    'line-width': ['case', isHovered, 3.5, 0],
+                    'line-color': highlightColor(view.base),
+                    'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 14, 4],
+                    'line-opacity': ['max', hoverLevel, aroundLevel],
                 },
             },
             {
@@ -493,8 +543,8 @@ function parcelFillOpacity(view) {
     return [
         'interpolate', ['linear'], ['zoom'],
         ...(view.overview ? [OVERVIEW_FADE_FROM_ZOOM, 0] : []),
-        12, ['case', isSelected, farMarked, isHovered, farMarked, far],
-        17, ['case', isSelected, nearMarked, isHovered, nearMarked, near],
+        12, ['case', isSelected, farMarked, far],
+        17, ['case', isSelected, nearMarked, near],
     ];
 }
 
@@ -531,6 +581,11 @@ function parcelOutlineColor(base) {
     return base === 'aerial'
         ? ['case', isSelected, SELECTED_COLOR, 'rgba(255, 255, 255, 0.85)']
         : ['case', isSelected, '#000000', 'rgba(40, 40, 40, 0.6)'];
+}
+
+/** The outline of whatever the mouse is over: dark on the street map, white on the photo. */
+function highlightColor(base) {
+    return base === 'aerial' ? '#ffffff' : '#111111';
 }
 
 function unitOutlineColor(base) {
