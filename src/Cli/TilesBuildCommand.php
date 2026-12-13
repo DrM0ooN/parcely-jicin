@@ -24,6 +24,9 @@ use ParcelMap\Tiles\ZoomPolicy;
  *
  * The command also prints how many tiles each zoom has and how large they
  * are. Those numbers are what the zoom rules in ZoomPolicy are tuned by.
+ *
+ * A zoom of a whole district takes minutes, so while one is being built a
+ * line now and then says how far it is.
  */
 final class TilesBuildCommand implements Command
 {
@@ -35,11 +38,15 @@ final class TilesBuildCommand implements Command
     /** A tile above this size (before compression) is slow to draw; the summary points such tiles out. */
     private const LARGE_TILE_BYTES = 500 * 1024;
 
+    /**
+     * @param float $progressSeconds after this long without a printed line, the next finished tile prints one
+     */
     public function __construct(
         private readonly ParcelRepository $parcels,
         private readonly TileBuilder $builder,
         private readonly TileCache $cache,
         private readonly ZoomPolicy $policy,
+        private readonly float $progressSeconds = 10.0,
     ) {
     }
 
@@ -89,6 +96,8 @@ final class TilesBuildCommand implements Command
 
         for ($zoom = $this->policy->minZoom; $zoom <= $this->policy->maxZoom; $zoom++) {
             $zoomStarted = microtime(true);
+            $lastLineAt = $zoomStarted;
+            $tileCount = iterator_count(Tile::covering($extent, $zoom));
             $row = ['tiles' => 0, 'empty' => 0, 'built' => 0, 'raw' => 0, 'gzip' => 0, 'largest' => 0];
 
             foreach (Tile::covering($extent, $zoom) as $tile) {
@@ -114,6 +123,19 @@ final class TilesBuildCommand implements Command
 
                 if (count($largest) > 2 * self::LARGEST_LISTED) {
                     $largest = $this->keepLargest($largest);
+                }
+
+                $now = microtime(true);
+
+                if ($row['tiles'] < $tileCount && $now - $lastLineAt >= $this->progressSeconds) {
+                    $output->line(sprintf(
+                        '       ... zoom %d: %d of %d tiles, %.0f s',
+                        $zoom,
+                        $row['tiles'],
+                        $tileCount,
+                        $now - $zoomStarted,
+                    ));
+                    $lastLineAt = $now;
                 }
             }
 

@@ -80,7 +80,8 @@ php bin/console tiles:build
 
 Příkaz projde celé naimportované území pro přiblížení 8 až 16 a dlaždice uloží do `var/tiles/`.
 Pro každé přiblížení vypíše počet dlaždic, kolik z nich je prázdných, velikost před kompresí
-a po ní, největší dlaždici a čas; na konci pět největších dlaždic. Dlaždice, které už hotové
+a po ní, největší dlaždici a čas; na konci pět největších dlaždic. Když jedno přiblížení trvá
+déle, zhruba každých deset sekund připíše, kolik dlaždic z kolika už má. Dlaždice, které už hotové
 jsou, přeskočí. S `--force` je postaví znovu, což je potřeba po změně pravidel
 v `src/Tiles/ZoomPolicy.php`.
 

@@ -93,6 +93,33 @@ final class TilesBuildCommandTest extends TestCase
         self::assertMatchesRegularExpression('/^[\x20-\x7E\r\n]*$/', $output, 'console output must be plain ASCII');
     }
 
+    public function testALongZoomSaysHowFarItIs(): void
+    {
+        $this->importFixture();
+        $parcels = new ParcelRepository($this->database);
+        // Zoom 16 has several tiles for the fixture. With no waiting time every tile but the
+        // last one of a zoom prints a line; the last one is followed by the row of the zoom.
+        $policy = new ZoomPolicy(minZoom: 16, maxZoom: 16);
+        $command = new TilesBuildCommand($parcels, new TileBuilder($parcels, $policy), $this->cache, $policy, 0.0);
+
+        self::assertSame(0, $command->run([], new Output($this->console)));
+
+        $printed = $this->printed();
+        $tiles = $this->totals()['tiles'];
+        self::assertGreaterThan(1, $tiles);
+        self::assertSame($tiles - 1, preg_match_all('~^       \.\.\. zoom 16: \d+ of ' . $tiles . ' tiles, \d+ s\r?$~m', $printed));
+        self::assertStringContainsString(sprintf('... zoom 16: 1 of %d tiles', $tiles), $printed);
+    }
+
+    public function testAQuickBuildPrintsNoProgressLines(): void
+    {
+        $this->importFixture();
+
+        $this->runCommand();
+
+        self::assertStringNotContainsString('...', $this->printed());
+    }
+
     public function testASecondRunBuildsNothingAndStillReportsTheSameTiles(): void
     {
         $this->importFixture();
