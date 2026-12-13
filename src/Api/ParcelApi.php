@@ -31,6 +31,9 @@ final class ParcelApi
     /** The longest parcel number in the data is far shorter; the cap only stops absurd input. */
     private const MAX_NUMBER_LENGTH = 32;
 
+    /** The largest parcel of the district has seven digits of square metres; nine never overflow. */
+    private const MAX_AREA_DIGITS = 9;
+
     /** The search feeds a suggestion list, which is useless when long. */
     private const SEARCH_LIMIT = 10;
 
@@ -118,6 +121,46 @@ final class ParcelApi
     }
 
     /**
+     * GET /api/parcels/summary?minArea=<m2>&landTypes=<code,code> - how many parcels of everything
+     * that is imported pass the filter of the map, and how much land they are together.
+     *
+     * Both parameters may be left out: no minArea means no minimum, no landTypes means every
+     * land type. An empty landTypes means "none of them", and nothing matches.
+     */
+    public function summary(Request $request): Response
+    {
+        // Taken from the raw query on purpose: Request::query() cannot tell "left out" from
+        // "sent as a list" (landTypes[]=Garden), and the latter is a mistake worth reporting.
+        $minArea = $request->query['minArea'] ?? '0';
+        $landTypes = $request->query['landTypes'] ?? null;
+
+        if (!is_string($minArea) || !$this->isNumber($minArea, self::MAX_AREA_DIGITS)) {
+            return Response::error(400, 'The parameter "minArea" must be a whole number of square metres.');
+        }
+
+        $totals = $this->parcels->totalsByLandType((int) $minArea);
+
+        if ($landTypes !== null) {
+            $wanted = is_string($landTypes) ? $this->knownLandTypes($landTypes) : null;
+
+            if ($wanted === null) {
+                return Response::error(
+                    400,
+                    'The parameter "landTypes" must be land type codes separated by commas, '
+                    . 'for example "ArableGround,Forest".',
+                );
+            }
+
+            $totals = array_intersect_key($totals, array_flip($wanted));
+        }
+
+        return Response::json([
+            'parcelCount' => array_sum(array_column($totals, 'parcelCount')),
+            'areaM2' => array_sum(array_column($totals, 'areaM2')),
+        ]);
+    }
+
+    /**
      * GET /api/units - the imported cadastral units: for the search form, and for the names on the map.
      */
     public function units(): Response
@@ -161,6 +204,24 @@ final class ParcelApi
                 'color' => $row['color'],
             ], $this->landTypes->rows()),
         ]);
+    }
+
+    /**
+     * Splits "ArableGround,Forest" into its codes.
+     *
+     * @return list<string>|null null when one of them is not a land type; an empty text is an empty list
+     */
+    private function knownLandTypes(string $commaSeparated): ?array
+    {
+        $codes = $commaSeparated === '' ? [] : explode(',', $commaSeparated);
+
+        foreach ($codes as $code) {
+            if (!$this->landTypes->has($code)) {
+                return null;
+            }
+        }
+
+        return $codes;
     }
 
     private function isNumber(string $text, int $maxDigits): bool

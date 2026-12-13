@@ -61,6 +61,11 @@ final class App
 
         // A route builds the objects it needs only when it is called. Without an opcode cache PHP
         // compiles every class file it loads on every request, so a request should load only its own.
+        // The first route that fits wins, so the fixed address has to come before the one with {id}.
+        $this->router->get(
+            '/api/parcels/summary',
+            fn (Request $request): Response => $this->parcelApi()->summary($request),
+        );
         $this->router->get(
             '/api/parcels/{id}',
             fn (Request $request, array $params): Response => $this->parcelApi()->parcel($request, $params),

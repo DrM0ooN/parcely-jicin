@@ -48,6 +48,15 @@ final class CodeListTest extends TestCase
         self::assertSame('SomethingNew', $landTypes->label('SomethingNew'));
     }
 
+    public function testKnowsWhichCodesItHas(): void
+    {
+        $landTypes = new CodeList((new Config())->resourcesDir() . '/land-types.csv');
+
+        self::assertTrue($landTypes->has('ArableGround'));
+        self::assertFalse($landTypes->has('Desert'));
+        self::assertFalse($landTypes->has(''));
+    }
+
     public function testEveryLandTypeHasAColourForTheLegend(): void
     {
         $rows = (new CodeList((new Config())->resourcesDir() . '/land-types.csv'))->rows();

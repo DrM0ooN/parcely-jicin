@@ -209,6 +209,102 @@ final class ParcelApiTest extends TestCase
         }
     }
 
+    public function testSummaryWithoutAFilterCountsEverything(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        $response = $this->get('/api/parcels/summary');
+
+        self::assertSame(200, $response->status);
+        self::assertSame(['parcelCount' => 6, 'areaM2' => 36500], $this->decode($response));
+    }
+
+    public function testSummaryCountsParcelsOfAtLeastTheMinimumArea(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        self::assertSame(
+            ['parcelCount' => 4, 'areaM2' => 36000],
+            $this->decode($this->get('/api/parcels/summary', ['minArea' => '1000'])),
+        );
+        self::assertSame(
+            ['parcelCount' => 3, 'areaM2' => 35000],
+            $this->decode($this->get('/api/parcels/summary', ['minArea' => '1001'])),
+        );
+    }
+
+    public function testSummaryCountsOnlyTheChosenLandTypes(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        self::assertSame(
+            ['parcelCount' => 2, 'areaM2' => 25000],
+            $this->decode($this->get('/api/parcels/summary', ['landTypes' => 'ArableGround'])),
+        );
+        self::assertSame(
+            ['parcelCount' => 4, 'areaM2' => 11500],
+            $this->decode($this->get('/api/parcels/summary', ['landTypes' => 'Garden,Forest'])),
+        );
+        // A land type that exists but has no parcel here adds nothing.
+        self::assertSame(
+            ['parcelCount' => 0, 'areaM2' => 0],
+            $this->decode($this->get('/api/parcels/summary', ['landTypes' => 'Vineyard'])),
+        );
+    }
+
+    public function testSummaryCombinesBothConditions(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        self::assertSame(
+            ['parcelCount' => 2, 'areaM2' => 11000],
+            $this->decode($this->get('/api/parcels/summary', ['minArea' => '1000', 'landTypes' => 'Garden,Forest'])),
+        );
+    }
+
+    public function testSummaryWithNoLandTypeChosenMatchesNothing(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        self::assertSame(
+            ['parcelCount' => 0, 'areaM2' => 0],
+            $this->decode($this->get('/api/parcels/summary', ['landTypes' => ''])),
+        );
+    }
+
+    public function testSummaryBeforeTheFirstImportIsZero(): void
+    {
+        self::assertSame(
+            ['parcelCount' => 0, 'areaM2' => 0],
+            $this->decode($this->get('/api/parcels/summary', ['minArea' => '500'])),
+        );
+    }
+
+    public function testSummaryRefusesMalformedParameters(): void
+    {
+        $this->importParcelsForTheSummary();
+
+        $malformed = [
+            'minArea is not a number' => ['minArea' => 'velke'],
+            'minArea is negative' => ['minArea' => '-5'],
+            'minArea is a fraction' => ['minArea' => '1.5'],
+            'minArea is empty' => ['minArea' => ''],
+            'minArea is too long' => ['minArea' => '1234567890'],
+            'minArea is a list' => ['minArea' => ['500']],
+            'an unknown land type' => ['landTypes' => 'Garden,Desert'],
+            'an empty land type in the list' => ['landTypes' => 'Garden,,Forest'],
+            'an attempt at SQL' => ['landTypes' => "Garden' OR 1=1 --"],
+            'landTypes is a list' => ['landTypes' => ['Garden']],
+        ];
+
+        foreach ($malformed as $case => $query) {
+            $response = $this->get('/api/parcels/summary', $query);
+
+            self::assertSame(400, $response->status, $case);
+            self::assertArrayHasKey('error', $this->decode($response), $case);
+        }
+    }
+
     public function testUnitsListsWhatIsImported(): void
     {
         $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1), $this->parcel(2)], null);
@@ -306,6 +402,24 @@ final class ParcelApiTest extends TestCase
     }
 
     /**
+     * Six parcels in two units, 36,500 m2 together: gardens of 100, 400 and 1,000 m2,
+     * fields of 20,000 and 5,000 m2 and a forest of 10,000 m2.
+     */
+    private function importParcelsForTheSummary(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: 100, landType: 'Garden'),
+            $this->parcel(2, area: 400, landType: 'Garden'),
+            $this->parcel(3, area: 1000, landType: 'Garden'),
+            $this->parcel(4, area: 20000, landType: 'ArableGround'),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(5, self::HOLIN, area: 5000, landType: 'ArableGround'),
+            $this->parcel(6, self::HOLIN, area: 10000, landType: 'Forest'),
+        ], null);
+    }
+
+    /**
      * @param array<string, mixed> $query
      */
     private function get(string $path, array $query = []): Response
@@ -324,7 +438,14 @@ final class ParcelApiTest extends TestCase
     /**
      * @param list<array{float, float}>|null $ring
      */
-    private function parcel(int $id, int $unit = self::JICIN, ?string $label = null, ?array $ring = null): Parcel
+    private function parcel(
+        int $id,
+        int $unit = self::JICIN,
+        ?string $label = null,
+        ?array $ring = null,
+        ?int $area = 100,
+        string $landType = 'Garden',
+    ): Parcel
     {
         return new Parcel(
             id: $id,
@@ -332,8 +453,8 @@ final class ParcelApiTest extends TestCase
             municipalityCode: 572659,
             municipalityName: 'Jičín',
             label: $label ?? (string) $id,
-            areaM2: 100,
-            landType: 'Garden',
+            areaM2: $area,
+            landType: $landType,
             landUse: null,
             buildingId: null,
             changedAt: null,

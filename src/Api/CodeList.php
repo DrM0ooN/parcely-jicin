@@ -35,6 +35,11 @@ final class CodeList
         return $this->load()[$code]['label_cs'] ?? $code;
     }
 
+    public function has(string $code): bool
+    {
+        return isset($this->load()[$code]);
+    }
+
     /**
      * @return list<array<string, string>> every row as column name => value, in file order
      */
