@@ -125,7 +125,7 @@ Vyzkoušeno je to zatím jen v Chrome 159. Firefox na tomhle počítači není, 
 
 | Co | Verze a licence | Kde |
 |---|---|---|
-| [MapLibre GL JS](https://maplibre.org/) | 6.22.0, BSD-3-Clause | `public/vendor/maplibre-gl/` (knihovna, její worker, styl a text licence; soubory jsou beze změny tak, jak je vydává balíček `maplibre-gl` na npm) |
+| [MapLibre GL JS](https://maplibre.org/) | 6.22.0, BSD-3-Clause | `public/vendor/maplibre-gl/` (knihovna, její worker, styl a text licence z balíčku `maplibre-gl` na npm). Jediná změna: ze dvou souborů `.mjs` je odstraněný poslední řádek s odkazem na zdrojovou mapu (`sourceMappingURL`), protože zdrojové mapy v repozitáři nejsou a prohlížeč by je marně hledal |
 | Podkladová mapa | © přispěvatelé OpenStreetMap, dlaždice ze serveru `tile.openstreetmap.org` | stahuje se za běhu, uvedeno v rohu mapy |
 | Parcely | © ČÚZK | stahuje příkaz `import`, uvedeno v rohu mapy |
 
@@ -320,7 +320,8 @@ K tomuhle mě dovedlo měření, viz „Co mě překvapilo“.
 Je to otevřená knihovna, která umí vektorové dlaždice kreslit grafickou kartou. Vzal jsem aktuální
 stabilní verzi 6.22.0 a uložil ji do `public/vendor/`, takže aplikace za běhu nesahá na žádné CDN.
 Kontrolní součet staženého balíčku jsem porovnal s tím, který uvádí registr npm. Zdrojové mapy
-a vývojové sestavení jsem vynechal, mají dohromady 21 MB.
+a vývojové sestavení jsem vynechal, mají dohromady 21 MB; ze dvou souborů knihovny jsem proto
+odstranil řádek, který na zdrojovou mapu odkazuje. Jinak jsou soubory beze změny.
 
 **JavaScript bez sestavovacího kroku.**
 Stránka má šest malých modulů, které si prohlížeč načte sám (`<script type="module">`): `app.js`
