@@ -113,7 +113,7 @@ final class ImportCommand implements Command
         ));
         $output->line(sprintf(
             // "true" asks for the memory taken from the system, which is what memory_limit is compared with.
-            'Peak memory %.1f MB, database %.1f MB',
+            'Peak memory %.1f MiB, database %.1f MiB',
             memory_get_peak_usage(true) / 1024 / 1024,
             $this->database->sizeInBytes() / 1024 / 1024,
         ));

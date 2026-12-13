@@ -77,7 +77,7 @@ final class ImportCommandTest extends TestCase
         $printed = $this->printed();
         self::assertMatchesRegularExpression('~\[1/1\] 659541 Jicin\s+3 parcels\s+\d+\.\d s\s+downloaded~', $printed);
         self::assertStringContainsString('1 unit(s) done, 0 failed, 3 parcels', $printed);
-        self::assertMatchesRegularExpression('~Peak memory \d+\.\d MB, database \d+\.\d MB~', $printed);
+        self::assertMatchesRegularExpression('~Peak memory \d+\.\d MiB, database \d+\.\d MiB~', $printed);
         self::assertMatchesRegularExpression('~^[\r\n\x20-\x7E]*$~', $printed, 'console output is ASCII only');
     }
 
