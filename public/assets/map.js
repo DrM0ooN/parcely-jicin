@@ -21,6 +21,13 @@ const DEFAULT_BASE = 'map';
 const AERIAL_TILES = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}';
 const AERIAL_MAX_ZOOM = 20;
 
+// CUZK gives its open data under CC BY 4.0. Its conditions ask a viewing application to name the
+// source as "ČÚZK, <year>", where the year says how current the data are, to link to the
+// conditions and to say when the data were modified. What we modify is described in the README.
+const CUZK_CONDITIONS = 'https://www.cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/'
+    + 'Podminky-poskytovani-prostorovych-dat-CUZK.aspx';
+const CC_BY = 'https://creativecommons.org/licenses/by/4.0/legalcode.cs';
+
 // The district overview shades whole cadastral units. Zooming in, it fades out between these two
 // zooms while the parcels fade in; the wheel moves both at once. Half way through, the mouse
 // stops pointing at units and starts pointing at parcels. The fade ends at the zoom where the
@@ -398,8 +405,8 @@ function mapStyle(meta, units, measures, view) {
                 tiles: [AERIAL_TILES],
                 tileSize: 256,
                 maxzoom: AERIAL_MAX_ZOOM,
-                attribution:
-                    'Letecké snímky © <a href="https://www.cuzk.gov.cz/" target="_blank" rel="noopener">ČÚZK</a>',
+                // The photos come live from the service, so they are as current as today.
+                attribution: cuzkSource('Letecké snímky', new Date().getFullYear(), ''),
             },
             [SOURCE]: {
                 type: 'vector',
@@ -411,8 +418,8 @@ function mapStyle(meta, units, measures, view) {
                 maxzoom: meta.tiles.maxZoom,
                 // No tile is requested outside the imported area.
                 bounds: meta.extent,
-                attribution:
-                    'Parcely © <a href="https://www.cuzk.gov.cz/" target="_blank" rel="noopener">ČÚZK</a>',
+                // The parcels are as current as the import: it takes the files CUZK offered that day.
+                attribution: cuzkSource('Parcely', meta.importedAt.slice(0, 4), ', upraveno'),
             },
             'unit-names': {
                 type: 'geojson',
@@ -662,6 +669,13 @@ function unitColor(measure) {
 /** Dark lines get lost on a photo of fields and roofs, so there the outlines are light. */
 function parcelOutlineColor(base) {
     return base === 'aerial' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(40, 40, 40, 0.6)';
+}
+
+/** The line in the corner of the map that names CUZK as the source, in the form its conditions ask for. */
+function cuzkSource(what, year, note) {
+    const link = (address, text) => `<a href="${address}" target="_blank" rel="noopener">${text}</a>`;
+
+    return `${what}: ${link(CUZK_CONDITIONS, `ČÚZK, ${year}`)} (${link(CC_BY, 'CC BY 4.0')}${note})`;
 }
 
 /** The outline of whatever the mouse is over: dark on the street map, white on the photo. */

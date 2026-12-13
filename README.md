@@ -154,14 +154,37 @@ připojení a běžící službu ČÚZK; když nepůjde, parcely se nad prázdn�
 
 Vyzkoušeno je to zatím jen v Chrome 159. Firefox na tomhle počítači není, zbývá ho ověřit.
 
-## Cizí kód a podklady
+## Zdroje dat, licence a cizí kód
 
-| Co | Verze a licence | Kde |
+| Co | Zdroj a licence | Jak je to v aplikaci |
 |---|---|---|
+| Parcely a hranice katastrálních území | **ČÚZK, 2026.** Otevřená data „Katastrální parcely – národní rozšíření“ (INSPIRE, soubory GML po katastrálních územích). Licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode.cs), [Podmínky poskytování prostorových dat ČÚZK](https://www.cuzk.gov.cz/Predpisy/Podminky-poskytovani-prostor-dat-a-sitovych-sluzeb/Podminky-poskytovani-prostorovych-dat-CUZK.aspx) | stahuje je příkaz `import`; v rohu mapy je „Parcely: ČÚZK, rok importu (CC BY 4.0, upraveno)“ s odkazem na podmínky i na licenci |
+| Letecké snímky | **ČÚZK.** Ortofoto České republiky, stejná licence a stejné podmínky; veřejná prohlížecí služba `ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer` | stahují se za běhu, a jen když je podklad přepnutý na „Letecká“; v rohu mapy je „Letecké snímky: ČÚZK, rok (CC BY 4.0)“ |
+| Podkladová mapa | © přispěvatelé OpenStreetMap, data pod licencí ODbL; dlaždice ze serveru `tile.openstreetmap.org` | stahuje se za běhu; v rohu mapy s odkazem na <https://www.openstreetmap.org/copyright> |
 | [MapLibre GL JS](https://maplibre.org/) | 6.22.0, BSD-3-Clause | `public/vendor/maplibre-gl/` (knihovna, její worker, styl a text licence z balíčku `maplibre-gl` na npm). Jediná změna: ze dvou souborů `.mjs` je odstraněný poslední řádek s odkazem na zdrojovou mapu (`sourceMappingURL`), protože zdrojové mapy v repozitáři nejsou a prohlížeč by je marně hledal |
-| Podkladová mapa | © přispěvatelé OpenStreetMap, dlaždice ze serveru `tile.openstreetmap.org` | stahuje se za běhu, uvedeno v rohu mapy |
-| Letecké snímky | Ortofoto ČR, © ČÚZK; veřejná prohlížecí služba `ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer`, podmínky: Zásady užívání dat a služeb Zeměměřického úřadu | stahují se za běhu, a jen když je podklad přepnutý na „Letecká“; uvedeno v rohu mapy |
-| Parcely | © ČÚZK | stahuje příkaz `import`, uvedeno v rohu mapy |
+
+**Co s daty ČÚZK dělám.** Podmínky ČÚZK žádají u upraveného díla popis úpravy. Obsah dat neměním,
+upravuji je pro zobrazení:
+
+- ze souborů GML je převádím do databáze SQLite a z každé parcely beru jen parcelní číslo, výměru,
+  obec a katastrální území, druh pozemku, způsob využití, údaj o budově, datum poslední změny,
+  definiční bod a tvar;
+- tvary řežu do vektorových dlaždic, souřadnice přitom zaokrouhluji na mřížku dlaždice a do
+  přiblížení 15 tvary zjednodušuji;
+- při oddálení (do přiblížení 13) malé parcely vynechávám;
+- přehled okresu jsou součty a mediány, které z těch dat počítám sám.
+
+Letecké snímky neupravuji, jen přes ně kreslím parcely.
+
+Rok v uvedení zdroje se podle podmínek řídí aktuálností použitých dat. U parcel je to rok importu
+(import bere soubory, které ČÚZK ten den nabízí), u leteckých snímků rok, kdy se na mapu díváte
+(služba je živá).
+
+Samotná data ČÚZK v repozitáři nejsou, stahují se až importem. Výjimky jsou malé: testovací soubor
+`tests/fixtures/cpx-sample.xml` je výřez ze souboru k. ú. Jičín z roku 2026 (tři parcely, jedna
+hranice a obrys území nahrazený čtvercem), seznam `resources/cadastral-units.csv` má kódy a názvy
+katastrálních území ze stránky katastrálního pracoviště Jičín a snímky obrazovky v `docs/` ukazují
+mapu s daty ČÚZK a OpenStreetMap.
 
 ## API
 
@@ -447,7 +470,7 @@ Než jsem službu použil, ověřil jsem si tohle:
 
 - Popis služby na jejím serveru (`…/ORTOFOTO_WM/MapServer?f=pjson`): veřejná dlaždicová služba
   v souřadnicovém systému Web Mercator, dlaždice 256 × 256 pixelů, jako autorská práva uvádí
-  „© ČÚZK“. Tak je taky uvedená v rohu mapy.
+  „© ČÚZK“.
 - Metadatový záznam služby v Národním geoportálu (`CZ-CUZK-AGS-ORTOFOTO-MERCATOR`): veřejný
   přístup bez omezení, jako podmínky užití odkazuje na dokument „Zásady užívání dat a služeb
   Zeměměřického úřadu“.
@@ -460,15 +483,22 @@ Než jsem službu použil, ověřil jsem si tohle:
   přiblížení 20 ještě existují a na přiblížení 21 server odpoví 404. Server posílá hlavičku,
   která dovoluje načítat dlaždice z jiné stránky, a nechává je prohlížeči uložit na den.
 
-Co se mi ověřit nepodařilo: stránku „Podmínky poskytování prostorových dat ČÚZK“ na
-`www.cuzk.gov.cz` se mi z tohoto počítače nepodařilo otevřít (spojení pokaždé spadlo). Licenci
-Creative Commons CC BY 4.0, pod kterou má ČÚZK otevřená data vydávat, jsem tak našel jen jako
-zmínku v technické zprávě k Ortofotu ČR, ne v celém znění podmínek. Doplním při závěrečné
-kontrole licencí.
+Stránku „Podmínky poskytování prostorových dat ČÚZK“ se mi tehdy otevřít nepodařilo (spojení
+pokaždé spadlo). Při závěrečné kontrole 13. 12. 2026 už ano, viz další rozhodnutí.
 
 Na snímku jsou parcely kreslené jinak než na mapě: výplň je jen lehký barevný nádech, hranice
 jsou bílé a vybraná parcela má žlutý obrys. Tmavé hranice se na fotografii polí a střech ztrácely
 a sytá výplň zakrývala to, kvůli čemu si snímek člověk zapíná.
+
+**Zdroj dat uvádím tak, jak to žádají podmínky ČÚZK.**
+Podmínky poskytování prostorových dat ČÚZK (poslední aktualizace 30. 6. 2023) říkají, že ČÚZK
+poskytuje prostorová data z kategorie otevřených dat bezúplatně pod licencí Creative Commons
+CC BY 4.0. Mezi otevřená data řadí prostorová data publikovaná podle INSPIRE jako soubory GML,
+což jsou moje parcely, i ortofota České republiky. Kdo data používá, má v prohlížecí aplikaci
+uvést zdroj ve tvaru „ČÚZK, [rok]“, kde rok říká, jak aktuální data jsou, zpřístupnit podmínky
+odkazem a u upraveného díla popsat úpravu. V rohu mapy je proto „Parcely: ČÚZK, 2026 (CC BY 4.0,
+upraveno)“ s odkazem na podmínky i na licenci a u leteckých snímků totéž bez slova „upraveno“;
+popis úprav je v části „Zdroje dat, licence a cizí kód“. Původně tam bylo jen „© ČÚZK“.
 
 **Při oddálení mapa ukazuje přehled okresu, ne parcely.**
 Když je na obrazovce celý okres, připadá na jeden pixel zhruba 50 metrů. Většina parcel je menší
