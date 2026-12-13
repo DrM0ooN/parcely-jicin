@@ -149,7 +149,12 @@ final class ParcelApi
             'importedAt' => $summary['lastImportedAt'],
             'dataVersion' => $this->parcels->dataVersion(),
             // The zooms that have tiles; the map magnifies the deepest ones when zoomed in further.
-            'tiles' => ['minZoom' => $this->zoomPolicy->minZoom, 'maxZoom' => $this->zoomPolicy->maxZoom],
+            // Below allParcelsFromZoom small parcels are left out, and the page says so.
+            'tiles' => [
+                'minZoom' => $this->zoomPolicy->minZoom,
+                'maxZoom' => $this->zoomPolicy->maxZoom,
+                'allParcelsFromZoom' => $this->zoomPolicy->allParcelsFromZoom,
+            ],
             'landTypes' => array_map(static fn (array $row): array => [
                 'code' => $row['code'],
                 'label' => $row['label_cs'],

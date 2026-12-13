@@ -185,7 +185,7 @@ final class TileEndpointTest extends TestCase
     {
         $meta = json_decode($this->get('/api/meta')->body, true, flags: JSON_THROW_ON_ERROR);
 
-        self::assertSame(['minZoom' => 8, 'maxZoom' => 16], $meta['tiles']);
+        self::assertSame(['minZoom' => 8, 'maxZoom' => 16, 'allParcelsFromZoom' => 14], $meta['tiles']);
     }
 
     /**
