@@ -6,6 +6,7 @@ namespace ParcelMap\Tests\Api;
 
 use ParcelMap\Config;
 use ParcelMap\Domain\CadastralUnit;
+use ParcelMap\Domain\CadastralUnitOutline;
 use ParcelMap\Domain\Parcel;
 use ParcelMap\Http\App;
 use ParcelMap\Http\Request;
@@ -219,12 +220,37 @@ final class ParcelApiTest extends TestCase
         self::assertSame(
             [
                 'units' => [
-                    ['code' => self::HOLIN, 'name' => 'Holín', 'parcelCount' => 0, 'extent' => null],
-                    ['code' => self::JICIN, 'name' => 'Jičín', 'parcelCount' => 2, 'extent' => [15.25, 50.5, 15.5, 50.75]],
+                    [
+                        'code' => self::HOLIN,
+                        'name' => 'Holín',
+                        'parcelCount' => 0,
+                        'extent' => null,
+                        'labelPoint' => null,
+                    ],
+                    [
+                        'code' => self::JICIN,
+                        'name' => 'Jičín',
+                        'parcelCount' => 2,
+                        'extent' => [15.25, 50.5, 15.5, 50.75],
+                        // No outline was imported, so the name goes to the middle of the parcels.
+                        'labelPoint' => [15.375, 50.625],
+                    ],
                 ],
             ],
             $this->decode($response),
         );
+    }
+
+    public function testAUnitWithAnOutlineIsLabelledInsideIt(): void
+    {
+        $outline = new CadastralUnitOutline(self::JICIN, 'Jičín', [
+            [[[15.0, 50.0], [15.5, 50.0], [15.5, 50.25], [15.0, 50.25], [15.0, 50.0]]],
+        ]);
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$outline, $this->parcel(1)], null);
+
+        $units = $this->decode($this->get('/api/units'))['units'];
+
+        self::assertSame([15.25, 50.125], $units[0]['labelPoint']);
     }
 
     public function testUnitsIsAnEmptyListBeforeTheFirstImport(): void

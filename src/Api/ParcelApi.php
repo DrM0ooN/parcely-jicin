@@ -118,7 +118,7 @@ final class ParcelApi
     }
 
     /**
-     * GET /api/units - the imported cadastral units, for the search form.
+     * GET /api/units - the imported cadastral units: for the search form, and for the names on the map.
      */
     public function units(): Response
     {
@@ -129,6 +129,7 @@ final class ParcelApi
                 'parcelCount' => $row['parcel_count'],
                 // A unit can be imported and still have no parcels, and then no extent either.
                 'extent' => $row['min_lon'] === null ? null : $this->boundingBox($row),
+                'labelPoint' => $this->labelPoint($row),
             ], $this->parcels->units()),
         ]);
     }
@@ -189,6 +190,35 @@ final class ParcelApi
      *
      * @return array{float, float, float, float}
      */
+    /**
+     * Where the map writes the name of the unit: inside its outline, or in the middle of its
+     * parcels when the source file had no outline.
+     *
+     * @param array<string, mixed> $row a row of ParcelRepository::units()
+     *
+     * @return array{float, float}|null
+     */
+    private function labelPoint(array $row): ?array
+    {
+        if ($row['outline'] !== null) {
+            $outline = json_decode($row['outline'], true, 512, JSON_THROW_ON_ERROR);
+            $point = LabelPoint::of($outline['coordinates']);
+
+            if ($point !== null) {
+                return $point;
+            }
+        }
+
+        if ($row['min_lon'] === null) {
+            return null;
+        }
+
+        return [
+            round(($row['min_lon'] + $row['max_lon']) / 2, 7),
+            round(($row['min_lat'] + $row['max_lat']) / 2, 7),
+        ];
+    }
+
     private function boundingBox(array $row): array
     {
         return [

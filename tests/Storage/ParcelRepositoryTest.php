@@ -250,11 +250,11 @@ final class ParcelRepositoryTest extends TestCase
             [
                 [
                     'code' => self::HOLIN, 'name' => 'Holín', 'parcel_count' => 2,
-                    'min_lon' => 15.0, 'min_lat' => 50.0, 'max_lon' => 15.1, 'max_lat' => 50.1,
+                    'min_lon' => 15.0, 'min_lat' => 50.0, 'max_lon' => 15.1, 'max_lat' => 50.1, 'outline' => null,
                 ],
                 [
                     'code' => self::JICIN, 'name' => 'Jičín', 'parcel_count' => 1,
-                    'min_lon' => 15.25, 'min_lat' => 50.5, 'max_lon' => 15.5, 'max_lat' => 50.75,
+                    'min_lon' => 15.25, 'min_lat' => 50.5, 'max_lon' => 15.5, 'max_lat' => 50.75, 'outline' => null,
                 ],
             ],
             $this->repository->units(),

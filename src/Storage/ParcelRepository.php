@@ -217,18 +217,22 @@ final class ParcelRepository
     }
 
     /**
-     * The imported cadastral units, without their outlines.
+     * The imported cadastral units.
      *
      * SQLite compares text byte by byte, so names starting with an accented
      * letter ("Češov") sort after "Z". Whoever shows the list to a person
      * should sort it again by Czech rules.
      *
-     * @return list<array<string, mixed>> code, name, parcel_count, min_lon, min_lat, max_lon, max_lat
+     * @return list<array<string, mixed>> code, name, parcel_count, min_lon, min_lat, max_lon, max_lat,
+     *                                    outline (GeoJSON MultiPolygon as text, or null)
      */
     public function units(): array
     {
         return $this->database->pdo()
-            ->query('SELECT code, name, parcel_count, min_lon, min_lat, max_lon, max_lat FROM cadastral_unit ORDER BY name')
+            ->query(
+                'SELECT code, name, parcel_count, min_lon, min_lat, max_lon, max_lat, outline
+                   FROM cadastral_unit ORDER BY name',
+            )
             ->fetchAll();
     }
 
