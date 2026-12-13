@@ -3,6 +3,11 @@
 Webová mapa parcel okresu Jičín nad otevřenými daty ČÚZK. Po kliknutí na parcelu se zobrazí
 informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
+| Přehled okresu | Kliknutá parcela | Letecký snímek |
+|---|---|---|
+| [![Katastrální území okresu vybarvená podle podílu orné půdy](docs/prehled-okresu.jpg)](docs/prehled-okresu.jpg) | [![Vybraná parcela a panel s údaji o ní](docs/detail-parcely.jpg)](docs/detail-parcely.jpg) | [![Parcely nad leteckým snímkem](docs/letecky-snimek.jpg)](docs/letecky-snimek.jpg) |
+| Celý okres: území podle podílu orné půdy, pod myší kartička území | Parcela po kliknutí: mapa k ní přiletí a vpravo ukáže údaje | Stejné parcely nad Ortofotem ČR |
+
 > **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
 > v prohlížeči, vyzkoušené a změřené nad celým okresem (240 katastrálních území, 271 688 parcel).
 > Hotová jsou i tři rozšíření nad rámec zadání: filtr, letecký snímek a přehled okresu.
@@ -214,6 +219,7 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 
 ```
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
+docs/              snímky obrazovky pro tento soubor
 public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
 public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js,
                    přehled okresu: overview.js (ukazatele a třídy barev) a unit-card.js (kartička u myši),
