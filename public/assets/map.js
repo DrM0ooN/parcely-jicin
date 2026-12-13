@@ -30,6 +30,10 @@ const OVERVIEW_FADE_TO_ZOOM = 12;
 const OVERVIEW_LEADS_BELOW_ZOOM = (OVERVIEW_FADE_FROM_ZOOM + OVERVIEW_FADE_TO_ZOOM) / 2;
 const OVERVIEW_OPACITY = 0.8;
 
+// While the mouse is over a unit of the overview, the other units are covered by a white veil
+// of this strength, so that they fade a little.
+const OVERVIEW_VEIL = 0.3;
+
 // How long the colours of the overview take to change into those of the other measure.
 const MEASURE_CHANGE_MS = 600;
 
@@ -77,7 +81,13 @@ const aroundLevel = ['number', ['feature-state', 'around'], 0];
  */
 export function createMap(container, meta, units, overview, handlers) {
     // What is shown right now. The functions further down turn it into paint properties.
-    const view = {base: DEFAULT_BASE, overview: overview.visible, measure: overview.measure, selected: false};
+    const view = {
+        base: DEFAULT_BASE,
+        overview: overview.visible,
+        measure: overview.measure,
+        selected: false,
+        unitHovered: false,
+    };
     const unitsByCode = new Map(units.map((unit) => [unit.code, unit]));
 
     const map = new maplibregl.Map({
@@ -142,6 +152,11 @@ export function createMap(container, meta, units, overview, handlers) {
 
         hoveredUnitCode = code;
         lightUnit(code);
+
+        if (view.unitHovered !== (code !== null)) {
+            view.unitHovered = code !== null;
+            repaint();
+        }
 
         // The card follows the mouse, so the page hears about every move, not only about a new unit.
         handlers.onUnitHover(code === null ? null : unitsByCode.get(code) ?? null, code === null ? null : point);
@@ -239,6 +254,7 @@ export function createMap(container, meta, units, overview, handlers) {
             map.setPaintProperty('selected-outline', 'line-color', selectedOutlineColor(view.base));
             map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(view.base));
             map.setPaintProperty('unit-emphasis', 'line-color', highlightColor(view.base));
+            map.setPaintProperty('unit-area', 'fill-color', veilColor(view));
 
             for (const measure of overview.measures) {
                 map.setLayoutProperty(overviewLayer(measure.key), 'visibility', visibility(view.overview));
@@ -502,17 +518,20 @@ function mapStyle(meta, units, measures, view) {
                     'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
                 },
             },
-            // The whole area of every unit, invisible except for a light tint on the unit under
-            // the mouse in the overview. The mouse is tested against this layer to learn which
-            // unit it is over, at every zoom.
+            // The whole area of every unit. The mouse is tested against this layer to learn
+            // which unit it is over, at every zoom. It is also the veil of the overview: its
+            // colour is white, invisible until a unit is hovered (a value of the whole layer,
+            // which MapLibre animates), and the hovered unit is left out of it through its
+            // own "hover", so it keeps its full colour while the others fade.
             {
                 id: 'unit-area',
                 type: 'fill',
                 source: SOURCE,
                 'source-layer': UNITS,
                 paint: {
-                    'fill-color': '#ffffff',
-                    'fill-opacity': ['*', 0.25, hoverLevel],
+                    'fill-color': veilColor(view),
+                    'fill-color-transition': {duration: HIGHLIGHT_FADE_MS},
+                    'fill-opacity': ['-', 1, hoverLevel],
                 },
             },
             // A strong boundary around the unit under the mouse, or around the parcel under the mouse.
@@ -611,6 +630,11 @@ function overviewOpacity(view, measureKey) {
     const opacity = view.measure === measureKey ? OVERVIEW_OPACITY : 0;
 
     return ['interpolate', ['linear'], ['zoom'], OVERVIEW_FADE_FROM_ZOOM, opacity, OVERVIEW_FADE_TO_ZOOM, 0];
+}
+
+/** The veil over the units of the overview: white while one of them is hovered, otherwise not there. */
+function veilColor(view) {
+    return `rgba(255, 255, 255, ${view.unitHovered ? OVERVIEW_VEIL : 0})`;
 }
 
 /** "Take the code of the unit and look up the colour of the class it belongs to." */
