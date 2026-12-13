@@ -8,10 +8,18 @@ informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 | [![Katastrální území okresu vybarvená podle podílu orné půdy](docs/prehled-okresu.jpg)](docs/prehled-okresu.jpg) | [![Vybraná parcela a panel s údaji o ní](docs/detail-parcely.jpg)](docs/detail-parcely.jpg) | [![Parcely nad leteckým snímkem](docs/letecky-snimek.jpg)](docs/letecky-snimek.jpg) |
 | Celý okres: území podle podílu orné půdy, pod myší kartička území | Parcela po kliknutí: mapa k ní přiletí a vpravo ukáže údaje | Stejné parcely nad Ortofotem ČR |
 
-> **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
+> **Stav:** hotovo. Import dat z ČÚZK, JSON API, vektorové dlaždice stavěné v PHP a mapa
 > v prohlížeči, vyzkoušené a změřené nad celým okresem (240 katastrálních území, 271 688 parcel).
-> Hotová jsou i tři rozšíření nad rámec zadání: filtr, letecký snímek a přehled okresu.
-> Zbývají závěrečné úpravy (viz historie commitů).
+> Nad rámec zadání: celý okres místo čtyř území, filtr, letecký snímek a přehled okresu.
+
+**Obsah:** [Požadavky](#požadavky) · [Instalace](#instalace) · [Import dat](#import-dat) ·
+[Dlaždice mapy](#dlaždice-mapy) · [Spuštění](#spuštění) · [Mapa](#mapa) ·
+[Zdroje dat, licence a cizí kód](#zdroje-dat-licence-a-cizí-kód) · [API](#api) ·
+[Struktura projektu](#struktura-projektu) · [Testy](#testy) · [Zápisník](#zápisník):
+[rozhodnutí](#rozhodnutí), [co mě překvapilo](#co-mě-překvapilo),
+[co bych s více časem udělal jinak](#co-bych-s-více-časem-udělal-jinak),
+[jak jsem používal AI](#jak-jsem-používal-ai), [kolik času to zabralo](#kolik-času-to-zabralo)
+a měření.
 
 ## Požadavky
 
@@ -20,11 +28,16 @@ informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 - Nic dalšího: žádný databázový server, žádný Docker, žádný Node. Jen pro spuštění testů je potřeba Composer
   a rozšíření `mbstring` (vyžaduje ho PHPUnit, aplikace sama ne).
 
-Jestli je PHP nastavené správně, ověří příkaz:
+## Instalace
 
 ```
+git clone https://github.com/DrM0ooN/parcely-jicin.git
+cd parcely-jicin
 php bin/console doctor
 ```
+
+Nic se neinstaluje, aplikace nemá žádné závislosti. `doctor` jen ověří, že PHP má všechna
+potřebná rozšíření, a vypíše, co případně chybí.
 
 ### Windows
 
@@ -56,6 +69,9 @@ Další možnosti:
 | `php bin/console import --units=659541,641243` | jen vyjmenovaná území; kódy jsou v `resources/cadastral-units.csv` |
 | `php bin/console import --all` | celý okres, všech 240 katastrálních území |
 | `php bin/console import --force` | stáhne a naimportuje znovu, i když se na serveru nic nezměnilo |
+
+Čtyři výchozí území jsou 10 MB dat a 17 577 parcel a u mě se stáhla a naimportovala za 7 sekund.
+Celý okres je 151 MB a 271 688 parcel a trval asi 4 minuty.
 
 Pro každé území příkaz vypíše jeden řádek: kód, název, počet parcel, čas a co se stalo:
 
@@ -95,6 +111,8 @@ php bin/console tiles:build
 ```
 
 Příkaz projde celé naimportované území pro přiblížení 8 až 16 a dlaždice uloží do `var/tiles/`.
+Pro čtyři výchozí území je to 537 dlaždic a asi 10 sekund, pro celý okres 12 498 dlaždic
+(56 MiB) a necelých 4,5 minuty.
 Pro každé přiblížení vypíše počet dlaždic, kolik z nich je prázdných, velikost před kompresí
 a po ní, největší dlaždici a čas; na konci pět největších dlaždic. Když jedno přiblížení trvá
 déle, zhruba každých deset sekund připíše, kolik dlaždic z kolika už má. Dlaždice, které už hotové
@@ -105,7 +123,8 @@ Po importu, který data změnil, se příkaz pouští znovu: import dlaždice ze
 Krok jde i vynechat. Chybějící dlaždici web postaví při prvním požadavku a uloží si ji, jen je
 pak první zobrazení každého místa pomalejší (čísla jsou v zápisníku).
 
-Limit paměti PHP není potřeba zvedat, příkaz si na čtyřech územích vystačil se 4 MiB.
+Limit paměti PHP není potřeba zvedat: příkaz si na čtyřech územích vystačil se 4 MiB a nad
+celým okresem s 8 MiB.
 
 ## Spuštění
 
@@ -120,6 +139,9 @@ php -S localhost:8080 -t public public/index.php
 
 Aplikace pak běží na <http://localhost:8080>. Otevírejte právě tuhle adresu, ne `http://127.0.0.1:8080`:
 server spuštěný jako `localhost` u mě poslouchal jen na IPv6 a na `127.0.0.1` neodpovídal.
+Server se zastaví klávesami Ctrl+C.
+
+Pro celý okres se místo druhého řádku pustí `php bin/console import --all`, zbytek je stejný.
 
 ## Mapa
 
@@ -218,6 +240,7 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 ## Struktura projektu
 
 ```
+.github/workflows/ testy na GitHubu: při každém pushi na PHP 8.2, 8.3 a 8.4
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
 docs/              snímky obrazovky pro tento soubor
 public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
@@ -239,6 +262,7 @@ src/Tiles/         vektorové dlaždice: stavba (TileBuilder a jeho kroky), prav
 src/Config.php     cesty k datům na jednom místě
 src/autoload.php   načítání tříd (vlastní malý PSR-4 loader)
 tests/             testy (PHPUnit)
+composer.json      jen kvůli PHPUnitu; aplikace žádný balíček nepotřebuje
 var/               generovaná data: stažené soubory, databáze, dlaždice (není ve verzování)
 ```
 
@@ -246,10 +270,14 @@ var/               generovaná data: stažené soubory, databáze, dlaždice (ne
 
 ```
 composer install
-vendor/bin/phpunit
+php vendor/bin/phpunit
 ```
 
-Testy nechodí na síť: stahování v nich zastupuje třída, která se vůči importu chová jako server ČÚZK.
+Kdo nemá Composer nainstalovaný, může si podle <https://getcomposer.org/download/> stáhnout soubor
+`composer.phar` do složky projektu a první řádek pustit jako `php composer.phar install`.
+
+Testů je 263. Nechodí na síť: stahování v nich zastupuje třída, která se vůči importu chová jako
+server ČÚZK. Na GitHubu se pouštějí při každém pushi na PHP 8.2, 8.3 a 8.4.
 
 PHPUnit potřebuje rozšíření `mbstring`, které samotná aplikace nepoužívá. `doctor` proto jeho
 chybění hlásí jen jako varování, ne jako chybu, a `doctor --fix-ini` ho ve Windows zapne spolu
