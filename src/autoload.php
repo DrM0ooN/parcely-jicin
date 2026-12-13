@@ -3,21 +3,17 @@
 declare(strict_types=1);
 
 /**
- * Class loading for the whole application.
+ * Class loading for the application: maps `ParcelMap\Foo\Bar` to `src/Foo/Bar.php` (PSR-4).
  *
- * The app has no runtime dependencies, so it must start with plain PHP and no
- * `composer install`. Composer's autoloader is used when it exists (it is only
- * needed for dev tools such as PHPUnit); otherwise a minimal PSR-4 loader maps
- * `ParcelMap\Foo\Bar` to `src/Foo/Bar.php`.
+ * The app has no runtime dependencies, so this handful of lines is all it
+ * needs, and it starts without `composer install`.
+ *
+ * Composer's own autoloader is deliberately not used here, even when
+ * `vendor/` exists. It is there for PHPUnit, and loading it costs every web
+ * request about 5 ms: without an opcode cache PHP compiles Composer's class
+ * map and PHPUnit's file of helper functions each time. The tests load
+ * Composer's autoloader themselves (see phpunit.xml.dist).
  */
-
-$composerAutoload = __DIR__ . '/../vendor/autoload.php';
-
-if (is_file($composerAutoload)) {
-    require $composerAutoload;
-
-    return;
-}
 
 spl_autoload_register(static function (string $class): void {
     $prefix = 'ParcelMap\\';

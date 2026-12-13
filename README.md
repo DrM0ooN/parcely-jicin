@@ -107,7 +107,7 @@ src/Http/          Request, Response, Router a registrace rout (App)
 src/Import/        stažení souborů ČÚZK (HttpDownloader), čtení XML (CpxReader), import území (ParcelImporter)
 src/Storage/       SQLite: připojení a schéma (Database), zápis a čtení parcel (ParcelRepository)
 src/Config.php     cesty k datům na jednom místě
-src/autoload.php   načítání tříd (Composer, nebo vlastní PSR-4 loader)
+src/autoload.php   načítání tříd (vlastní malý PSR-4 loader)
 tests/             testy (PHPUnit)
 var/               generovaná data: stažené soubory, databáze, dlaždice (není ve verzování)
 ```
@@ -143,7 +143,7 @@ odpadá převod ze S-JTSK; rozdíl mezi ETRS89 a WGS84 je pro zobrazení v mapě
 
 **Čisté PHP bez frameworku a bez běhových závislostí.**
 Aplikace má pár rout a několik příkazů, framework by přidal víc kódu, než kolik ušetří.
-Composer slouží jen pro PHPUnit; bez něj aplikace použije vlastní malý PSR-4 autoloader.
+Composer slouží jen pro PHPUnit; aplikace sama načítá třídy vlastním malým PSR-4 autoloaderem.
 
 **SQLite místo databázového serveru.**
 Dodává se s PHP, takže aplikaci stačí ke spuštění samotné PHP. Pro prostorové dotazy počítám
