@@ -79,6 +79,41 @@ final class DatabaseTest extends TestCase
         self::assertSame(0, (int) $database->pdo()->query('SELECT COUNT(*) FROM municipality')->fetchColumn());
     }
 
+    public function testATransactionInsideATransactionIsPartOfTheOuterOne(): void
+    {
+        $database = new Database(Database::IN_MEMORY);
+
+        try {
+            $database->transaction(function () use ($database): void {
+                // The inner step finishes without an error ...
+                $database->transaction(function () use ($database): void {
+                    $database->pdo()->exec("INSERT INTO municipality (code, name) VALUES (1, 'Jičín')");
+                });
+
+                // ... but the outer one fails afterwards, and takes the inner work with it.
+                throw new RuntimeException('the second step failed');
+            });
+            self::fail('The exception should have left the transaction.');
+        } catch (RuntimeException $e) {
+            self::assertSame('the second step failed', $e->getMessage());
+        }
+
+        self::assertSame(0, (int) $database->pdo()->query('SELECT COUNT(*) FROM municipality')->fetchColumn());
+        self::assertFalse($database->pdo()->inTransaction());
+    }
+
+    public function testATransactionInsideATransactionReturnsItsResult(): void
+    {
+        $database = new Database(Database::IN_MEMORY);
+
+        $result = $database->transaction(
+            fn (): string => $database->transaction(fn (): string => 'inner') . ' and outer',
+        );
+
+        self::assertSame('inner and outer', $result);
+        self::assertFalse($database->pdo()->inTransaction());
+    }
+
     public function testFileIsCreatedOnFirstUseAndCanBeReopened(): void
     {
         $dir = sys_get_temp_dir() . '/parcelmap-test-' . bin2hex(random_bytes(4));

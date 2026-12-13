@@ -81,6 +81,10 @@ final class Database
      * Runs $work inside one transaction: either everything it wrote is kept,
      * or - when it throws - nothing is.
      *
+     * Called while a transaction is already open, it simply runs $work as a part of that one.
+     * Two steps that each protect themselves can so be joined into one all-or-nothing step by
+     * whoever calls them both; the outermost call decides when the work is kept.
+     *
      * @template T
      *
      * @param callable(): T $work
@@ -90,6 +94,11 @@ final class Database
     public function transaction(callable $work): mixed
     {
         $pdo = $this->pdo();
+
+        if ($pdo->inTransaction()) {
+            return $work();
+        }
+
         $pdo->beginTransaction();
 
         try {
