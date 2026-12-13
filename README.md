@@ -5,7 +5,8 @@ informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
 > **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
 > v prohlížeči, vyzkoušené a změřené nad celým okresem (240 katastrálních území, 271 688 parcel).
-> Zbývají rozšíření nad rámec zadání a závěrečné úpravy (viz historie commitů).
+> Hotová jsou i tři rozšíření nad rámec zadání: filtr, letecký snímek a přehled okresu.
+> Zbývají závěrečné úpravy (viz historie commitů).
 
 ## Požadavky
 
@@ -65,6 +66,16 @@ začátku, smaže obsah složky `var/`.
 Výstup v terminálu je schválně bez diakritiky (`Jicin`), protože konzole ve Windows standardně
 neumí UTF-8.
 
+Import zároveň pro každé území spočítá a uloží statistiky, ze kterých mapa kreslí přehled okresu
+(kolik má území které půdy a jak velká je jeho typická parcela orné půdy). Databázi
+naimportovanou dřív, než statistiky existovaly, doplní bez jakéhokoli stahování příkaz
+
+```
+php bin/console stats:build
+```
+
+Dokud statistiky chybějí, mapa funguje, jen bez přehledu okresu.
+
 Za proxy stačí nastavit proměnnou prostředí `HTTPS_PROXY` ve tvaru `http://server:port`. Tuhle cestu
 jsem ale neměl kde vyzkoušet.
 
@@ -109,6 +120,14 @@ server spuštěný jako `localhost` u mě poslouchal jen na IPv6 a na `127.0.0.1
 
 Po spuštění se mapa otevře nad vším, co je naimportované.
 
+- **Přehled okresu.** Dokud je na obrazovce celý okres, mapa místo parcel vybarví celá katastrální
+  území podle jednoho ukazatele. V legendě vlevo dole se volí mezi dvěma: „Podíl orné půdy“
+  a „Typická velikost parcely orné půdy“ (co přesně znamenají, je v zápisníku). Území pod myší se
+  zvýrazní a kartička u myši ukáže jeho název, počet parcel a oba ukazatele. Kliknutí na území
+  k němu mapu přiblíží.
+- Při přibližování se přehled mezi přiblížením 10,5 a 12 plynule rozplyne a objeví se parcely;
+  při oddalování naopak. Zaškrtávátko **Přehled okresu** vlevo nahoře přehled vypne a mapa pak
+  ukazuje parcely na všech přiblíženích.
 - Parcely jsou obarvené podle druhu pozemku; barvy vysvětluje legenda vlevo dole (jde sbalit).
 - Kolečkem myši nebo tlačítky vlevo nahoře se přibližuje. Do přiblížení 13 jsou vidět jen větší
   parcely, od přiblížení 14 všechny i s hranicemi. Legenda na to upozorňuje.
@@ -121,6 +140,7 @@ Po spuštění se mapa otevře nad vším, co je naimportované.
 - **Filtr** vlevo nahoře: posuvník „Minimální výměra“ a zaškrtávátko pro každý druh pozemku. Mapa
   ihned skryje parcely, které nevyhovují, a filtr pod ovladači napíše, kolik parcel v celém okrese
   mu odpovídá a kolik hektarů mají dohromady. Nastavený filtr je taky v adrese stránky.
+  Filtr se týká parcel: v přehledu okresu se na mapě projeví až po přiblížení.
 
 Mapa potřebuje prohlížeč s WebGL 2. Parcely, jejich dlaždice i knihovna, která mapu kreslí, jsou
 místní a fungují i bez připojení. Oba podklady se naopak stahují za běhu z internetu: mapa ze
@@ -148,7 +168,7 @@ ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
 | `GET /api/parcels/{id}` | detail parcely: parcelní číslo, výměra, katastrální území, obec, druh pozemku a způsob využití (kód i český název), jestli na ní stojí budova, datum poslední změny, definiční bod, ohraničující obdélník, geometrie jako GeoJSON a odkaz do Nahlížení do KN |
 | `GET /api/parcels?unit=659541&number=1854` | nejvýš 10 parcel daného katastrálního území, jejichž číslo začíná zadaným textem |
 | `GET /api/parcels/summary?minArea=5000&landTypes=ArableGround,Forest` | počet parcel a jejich výměra dohromady pro filtr mapy; oba parametry jsou nepovinné (bez `minArea` žádná nejmenší výměra, bez `landTypes` všechny druhy pozemků) |
-| `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah a bod, kam mapa píše název |
+| `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah, bod, kam mapa píše název, a statistiky pro přehled okresu: výměra území, výměra a podíl orné půdy, počet parcel orné půdy, medián jejich výměry a výměra každého druhu pozemku |
 | `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat, přiblížení, pro která existují dlaždice a od kterého jsou v nich všechny parcely, a legenda druhů pozemků s barvami |
 | `GET /api/health` | jestli backend běží a jestli jsou naimportovaná data |
 
@@ -167,16 +187,18 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 ```
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
 public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
-public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js
+public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js,
+                   přehled okresu: overview.js (ukazatele a třídy barev) a unit-card.js (kartička u myši)
 public/vendor/     MapLibre GL JS, knihovna, která mapu kreslí
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
 src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList)
-src/Cli/           příkazy pro bin/console (doctor, import, tiles:build)
+src/Cli/           příkazy pro bin/console (doctor, import, stats:build, tiles:build)
 src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty; LabelPoint – bod pro název území
 src/Environment/   kontrola a oprava nastavení PHP
 src/Http/          Request, Response, Router a registrace rout (App)
 src/Import/        stažení souborů ČÚZK (HttpDownloader), čtení XML (CpxReader), import území (ParcelImporter)
-src/Storage/       SQLite: připojení a schéma (Database), zápis a čtení parcel (ParcelRepository)
+src/Storage/       SQLite: připojení a schéma (Database), zápis a čtení parcel (ParcelRepository),
+                   statistiky katastrálních území (UnitStatistics)
 src/Tiles/         vektorové dlaždice: stavba (TileBuilder a jeho kroky), pravidla přiblížení (ZoomPolicy),
                    mezipaměť na disku (TileCache) a obě cesty, kudy se dlaždice posílá
 src/Config.php     cesty k datům na jednom místě
@@ -357,7 +379,11 @@ rozříznutá hranicí dlaždic má v obou dlaždicích stejný a zvýrazní se 
 Obrys území přichází rozřezaný do dlaždic, popisek vzatý z dlaždic by se opakoval v každé z nich.
 `/api/units` proto ke každému území vrací jeden bod pro název: těžiště největšího kusu jeho
 obrysu. Těžiště hodně prohnutého tvaru může ležet mimo něj; u čtyř výchozích území leží uvnitř
-a pro popisek to stačí.
+a pro popisek to stačí. Bod se počítá jednou, při importu území, a ukládá se k jeho statistikám.
+
+Při pohledu na celý okres se 240 názvů na obrazovku nevejde a mapa si z nich vybírala náhodně.
+Teď umisťuje nejdřív názvy největších území, při oddálení kolem každého nechává víc místa
+a písmo je o něco menší. Názvů je tak vidět méně, ale jsou to ty, podle kterých se dá orientovat.
 
 **Písmo popisků se nestahuje.**
 Mapové styly obvykle odkazují na server s písmy. Když ve stylu taková adresa není, MapLibre
@@ -425,6 +451,67 @@ kontrole licencí.
 Na snímku jsou parcely kreslené jinak než na mapě: výplň je jen lehký barevný nádech, hranice
 jsou bílé a vybraná parcela má žlutý obrys. Tmavé hranice se na fotografii polí a střech ztrácely
 a sytá výplň zakrývala to, kvůli čemu si snímek člověk zapíná.
+
+**Při oddálení mapa ukazuje přehled okresu, ne parcely.**
+Když je na obrazovce celý okres, připadá na jeden pixel zhruba 50 metrů. Většina parcel je menší
+a ty větší dohromady říkají jen „tady jsou pole a tady lesy“, což ukáže i podkladová mapa. Kdo
+kupuje půdu, se ale při pohledu na okres ptá jinak: kde vůbec hledat. Proto mapa při oddálení
+vybarví celá katastrální území podle jednoho ze dvou ukazatelů:
+
+- **Podíl orné půdy**: výměra parcel s druhem pozemku „orná půda“ dělená výměrou všech parcel
+  území. V okrese je to od 2,3 % do 88,9 %, polovina území má přes 55 %.
+- **Typická velikost parcely orné půdy**: medián výměry parcel orné půdy v území, tedy hodnota,
+  pod kterou je polovina těch parcel a nad kterou druhá polovina. Medián a ne průměr proto, že
+  pár velkých lánů průměr vytáhne daleko nad to, co člověk v území opravdu potká: v k. ú. Jičín
+  je medián 889 m², průměr 3 502 m². Malý medián znamená rozdrobené parcely. V okrese je medián
+  od 672 m² do 1,5 ha.
+
+Oba ukazatele jsou spočítané jen z otevřených dat katastru. Parcela není totéž co pole: jedno
+pole v krajině se často skládá z mnoha parcel různých vlastníků, a právě to druhý ukazatel
+ukazuje.
+
+**Barvy přehledu říkají pořadí, ne absolutní hodnotu.**
+Území jsou podle ukazatele rozdělená do pěti tříd tak, aby v každé bylo zhruba stejně území
+(kvantily, v okrese 44 až 50 území na třídu). Při stejně širokých třídách by pár neobvyklých
+území zabralo celé třídy pro sebe a zbytek okresu by splynul do jedné barvy. Hranice tříd
+zaokrouhluji (na celá procenta, na stovky metrů čtverečních) a území třídím až podle
+zaokrouhlených hranic, takže legenda přesně odpovídá tomu, co je na mapě.
+
+Každý ukazatel má stupnici jedné barvy od světlé (málo) po tmavou (hodně), jeden oranžovou
+a druhý modrou, aby bylo na první pohled poznat, který je zapnutý. Stupnice jsem si nechal
+zkontrolovat skriptem: světlost musí krok za krokem klesat a nejsvětlejší stupeň musí být
+ještě rozeznatelný od bílé. První oranžová stupnice tím neprošla a vyměnil jsem ji.
+
+**Statistiky území se počítají při importu, ne při požadavku.**
+Počty a výměry podle druhu pozemku sečte SQLite jedním dotazem nad parcelami území, medián
+vezme PHP ze seřazených výměr (SQLite funkci pro medián nemá). Výsledek se uloží do dvou malých
+tabulek ve stejné transakci, ve které se vyměňují parcely území: databáze tak nikdy neobsahuje
+nové parcely se starými čísly. `/api/units` pak jen přečte 240 krátkých řádků.
+
+Statistiky mají vlastní tabulky a nejsou to další sloupce tabulky území schválně. Ta má v každém
+řádku dlouhý text obrysu a SQLite ho musí přeskočit, aby se dostala ke sloupci za ním (viz
+„Co mě překvapilo“).
+
+**Přehled a parcely se prolínají ve stylu mapy, ne JavaScriptem.**
+Průhlednost vrstvy přehledu i vrstvy parcel je výraz závislý na přiblížení: přehled je plný
+do přiblížení 10,5 a na přiblížení 12 zmizí, parcely naopak. MapLibre výraz vyhodnocuje při
+každém snímku, takže prolnutí sleduje kolečko myši plynule a žádný můj kód u toho neběží.
+Pod přiblížením 10,5 se vrstva parcel nekreslí vůbec.
+
+Dlaždice se kvůli přehledu neměnily. Vrstva `units` v nich už byla, obrysy území jsou v ní jako
+plochy a identifikátorem je kód území, takže je šlo vybarvit i zvýrazňovat stejně jako parcely.
+Každý ukazatel má vlastní vrstvu a při přepnutí si obě vymění průhlednost. Tu MapLibre umí
+plynule animovat; změna barvy uvnitř jedné vrstvy by skočila.
+
+V polovině prolnutí (přiblížení 11,25) si přehled a parcely předají i myš a legendu: pod ní myš
+ukazuje na celá území a legenda vysvětluje ukazatel, nad ní patří obojí parcelám. Kliknutí na
+území mapu přiblíží tak, aby se území vešlo na obrazovku, nejméně ale na přiblížení 12, kde už
+je přehled pryč.
+
+Nevýhoda: protože jsou území a parcely ve stejných dlaždicích, stáhne prohlížeč pro pohled na
+okres i parcely, které přehled zakrývá (čísla jsou v měření). Samostatná sada dlaždic jen
+s územími by první načtení zmenšila; nechal jsem to být, pravidla dlaždic jsem v tomhle kroku
+měnit nechtěl.
 
 ### Co mě překvapilo
 
@@ -497,9 +584,14 @@ a sytá výplň zakrývala to, kvůli čemu si snímek člověk zapíná.
   na přiblížení 10 vykreslí 62 % plochy okresu, kdežto u čtyř území kolem Jičína jen 45 %.
 - Strop 500 KiB na dlaždici pravidlo 4 pixelů v okrese těsně nedrží: čtyři dlaždice na
   přiblíženích 10 a 11 mají 506 až 603 KiB. V prohlížeči to na mém počítači poznat nebylo.
-- `/api/units` trvá nad celým okresem 99 ms. Obrysy 240 území mají dohromady 2,6 MiB textu
-  a kvůli bodu pro název se při každém požadavku všechny dekódují (65 ms) a počítá se jejich
-  těžiště (28 ms). Správné místo pro ten výpočet je import.
+- `/api/units` trvalo nad celým okresem 99 ms. Obrysy 240 území mají dohromady 2,6 MiB textu
+  a kvůli bodu pro název se při každém požadavku všechny dekódovaly (65 ms) a počítalo se jejich
+  těžiště (28 ms). Správné místo pro ten výpočet je import; přesunul jsem ho tam spolu se
+  statistikami pro přehled okresu a požadavek teď trvá 7 ms.
+- První výpočet statistik pro celý okres trval 66 sekund místo zlomku sekundy. Dotaz „výměry
+  parcel orné půdy v tomhle území, seřazené“ si SQLite vyřídila z indexu pro filtr (druh
+  pozemku, výměra): ten je správně seřazený, jenže vede přes ornou půdu celého okresu, a to
+  240krát. Když jsem v dotazu jmenoval index podle území, klesl výpočet na 0,5 s.
 - `/api/meta` trvá 19,5 ms, ačkoli jen sčítá 240 řádků. Sloupec s časem importu je v tabulce
   až za obrysem a SQLite musí u každého řádku dlouhý obrys přeskočit; zjištění verze dat tak
   stojí 5 ms a souhrn dalších 5 až 7 ms. Hotových dlaždic se to netýká, ty se posílají dřív,
@@ -774,3 +866,28 @@ ho nepodařilo.
 | Odpověď serveru ČÚZK na jednu dlaždici (šest zkušebních dotazů) | 0,09 až 0,14 s |
 
 Žádný dotaz na dlaždici snímku neselhal a konzole prohlížeče zůstala prázdná.
+
+**Přehled okresu.** Okno 1366 × 768, hotové dlaždice.
+
+| Co | Hodnota |
+|---|---|
+| Výpočet statistik všech 240 území (`stats:build`) | 0,5 s; s první verzí dotazu 66 s |
+| Velikost obou tabulek se statistikami | 64 KiB |
+| `/api/units` před změnou, 50× | medián 51,7 ms, 95 % do 61,9 ms |
+| `/api/units` po změně, 50× | medián 6,9 ms, 95 % do 11,3 ms |
+| Velikost odpovědi `/api/units` před / po | 35 kB / 104 kB |
+| První načtení se zapnutým přehledem: dlaždice | 9 dlaždic přiblížení 10 (3 prázdné), 697 KiB, stejně jako bez přehledu |
+| První načtení: dlaždice zpracované a předané stránce (dvě měření) | 368 a 389 ms od začátku načítání |
+| Medián snímku při tažení okresu, kolečkem dovnitř a ven a při tažení na přiblížení 11,5 / 12,5 / 13,5 | 7,6 ms se zapnutým přehledem, 7,5 až 7,7 ms s vypnutým |
+| Myš přes území s kartičkou, kolečkem přes prolnutí tam a zpět, změna ukazatele, kliknutí a přílet k území (tři průchody) | medián 7,6 až 7,8 ms, nejdelší snímek 14,7 ms, žádná dlouhá úloha |
+| Tažení uprostřed prolnutí, osm průchodů střídavě se zapnutým a vypnutým přehledem | medián vždy 7,6 ms; nejdelší snímek zapnutý 46 ms, vypnutý 140 ms |
+
+`/api/units` jsem před změnou měřil znovu, ve stejné chvíli jako po ní; v den měření celého
+okresu trvalo 98,8 ms. Odpověď je větší, protože nově nese výměru každého druhu pozemku pro
+každé území.
+
+Při tomhle měření prohlížeč kreslil 131 snímků za sekundu (medián 7,6 ms), při měření celého
+okresu 165 (6,1 ms). Proč, jsem nezjišťoval; zapnutý a vypnutý přehled proto srovnávám jen
+uvnitř jednoho měření. Ojedinělé delší snímky (do 220 ms, nejvýš čtyři na průchod) se objevily
+hlavně při tažení na přiblížení 11 až 11,5, a to se zapnutým i s vypnutým přehledem, takže je
+přehledu nepřičítám. Konzole prohlížeče zůstala při všech měřeních prázdná.
