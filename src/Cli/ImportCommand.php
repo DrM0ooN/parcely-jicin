@@ -9,6 +9,8 @@ use ParcelMap\Domain\CadastralUnit;
 use ParcelMap\Import\CadastralUnitCatalog;
 use ParcelMap\Import\ParcelImporter;
 use ParcelMap\Storage\Database;
+use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Tiles\TileCache;
 use RuntimeException;
 
 /**
@@ -21,7 +23,8 @@ use RuntimeException;
  *   php bin/console import --force                 download and import even if nothing changed
  *
  * It can be run again at any time: units whose file has not changed on the
- * server are skipped.
+ * server are skipped. When something did change, the map tiles built from
+ * the previous data are deleted.
  */
 final class ImportCommand implements Command
 {
@@ -35,6 +38,8 @@ final class ImportCommand implements Command
         private readonly CadastralUnitCatalog $catalog,
         private readonly ParcelImporter $importer,
         private readonly Database $database,
+        private readonly ParcelRepository $parcels,
+        private readonly TileCache $tiles,
         private readonly int $pauseMilliseconds = 200,
     ) {
     }
@@ -115,6 +120,18 @@ final class ImportCommand implements Command
             memory_get_peak_usage(true) / 1024 / 1024,
             $this->database->sizeInBytes() / 1024 / 1024,
         ));
+
+        // Tiles are stored under the data version they were built from. If this import changed
+        // anything, the version is a new one and the old tiles can never be served again;
+        // deleting them here only frees the disk.
+        $outdatedTiles = $this->tiles->prune($this->parcels->dataVersion());
+
+        if ($outdatedTiles > 0) {
+            $output->line(sprintf(
+                'Removed %d map tile(s) built from the previous data. Build new ones with: php bin/console tiles:build',
+                $outdatedTiles,
+            ));
+        }
 
         return $failed === 0 ? 0 : 1;
     }

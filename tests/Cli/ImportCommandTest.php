@@ -15,6 +15,7 @@ use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
 use ParcelMap\Tests\Import\FakeDownloader;
 use ParcelMap\Tests\TemporaryDirectory;
+use ParcelMap\Tiles\TileCache;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -30,6 +31,7 @@ final class ImportCommandTest extends TestCase
     private FakeDownloader $server;
     private Database $database;
     private ImportCommand $command;
+    private TileCache $tiles;
 
     /** @var resource */
     private $console;
@@ -56,6 +58,8 @@ final class ImportCommandTest extends TestCase
                 $this->directory . '/downloads',
             ),
             $this->database,
+            new ParcelRepository($this->database),
+            $this->tiles = new TileCache($this->directory . '/tiles'),
             pauseMilliseconds: 0,
         );
         $this->console = fopen('php://memory', 'w+b');
@@ -101,6 +105,33 @@ final class ImportCommandTest extends TestCase
         self::assertSame(0, $exitCode);
         self::assertStringContainsString('downloaded', $this->printed());
         self::assertStringNotContainsString('unchanged', $this->printed());
+    }
+
+    public function testAnImportThatChangesTheDataRemovesTheOldMapTiles(): void
+    {
+        $this->tiles->write('20260101000000', 14, 1, 2, 'built from older data');
+        $this->tiles->write('20260101000000', 14, 1, 3, 'built from older data');
+
+        $this->runCommand(['--units=659541']);
+
+        self::assertFalse($this->tiles->has('20260101000000', 14, 1, 2));
+        self::assertStringContainsString('Removed 2 map tile(s) built from the previous data.', $this->printed());
+        self::assertStringContainsString('php bin/console tiles:build', $this->printed());
+    }
+
+    public function testAnImportThatChangesNothingKeepsTheMapTiles(): void
+    {
+        $this->runCommand(['--units=659541']);
+        $version = (string) (new ParcelRepository($this->database))->dataVersion();
+        $this->tiles->write($version, 14, 1, 2, 'built from the current data');
+        ftruncate($this->console, 0);
+        rewind($this->console);
+
+        $this->runCommand(['--units=659541']);
+
+        self::assertStringContainsString('unchanged', $this->printed());
+        self::assertTrue($this->tiles->has($version, 14, 1, 2));
+        self::assertStringNotContainsString('Removed', $this->printed());
     }
 
     public function testAFailingUnitIsReportedAndTheRestStillRuns(): void

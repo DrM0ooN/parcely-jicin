@@ -44,6 +44,8 @@ $application->add(new ImportCommand(
         $config->downloadDir(),
     ),
     $database,
+    $parcels,
+    $tileCache,
 ));
 $application->add(new TilesBuildCommand($parcels, new TileBuilder($parcels, $zoomPolicy), $tileCache, $zoomPolicy));
 
