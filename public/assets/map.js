@@ -86,10 +86,39 @@ export function createMap(container, meta, units, handlers) {
         }
     });
 
+    // MapLibre takes the style over a moment after the map is created. Whatever is asked of the
+    // layers before that waits for this promise; afterwards it runs at once.
+    const styleLoaded = new Promise((resolve) => map.once('style.load', resolve));
+
     map.on('zoom', () => handlers.onZoom(map.getZoom()));
     handlers.onZoom(map.getZoom());
 
     return {
+        /**
+         * Draws only the parcels that match. MapLibre applies the condition to the tiles it
+         * already holds, so nothing is downloaded again.
+         *
+         * @param {{minArea: number, landTypes: string[]|null}} state landTypes null means "all of them"
+         */
+        setFilter(state) {
+            const conditions = [];
+
+            if (state.minArea > 0) {
+                conditions.push(['>=', ['coalesce', ['get', 'area'], 0], state.minArea]);
+            }
+
+            if (state.landTypes !== null) {
+                conditions.push(['in', ['get', 'landType'], ['literal', state.landTypes]]);
+            }
+
+            const filter = conditions.length === 0 ? null : ['all', ...conditions];
+
+            styleLoaded.then(() => {
+                map.setFilter('parcel-fill', filter);
+                map.setFilter('parcel-outline', filter);
+            });
+        },
+
         /** Marks one parcel as the selected one; null selects nothing. */
         select(id) {
             setParcelState(selectedId, {selected: false});

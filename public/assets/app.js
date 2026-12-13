@@ -2,6 +2,7 @@
 // the legend and the parcel panel together.
 
 import {getJson} from './api.js';
+import {createFilter} from './filter.js';
 import {formatDate, formatNumber} from './format.js';
 import {renderLegend, showZoomHint} from './legend.js';
 import {createMap} from './map.js';
@@ -61,6 +62,13 @@ async function start() {
         return;
     }
 
+    // The filter may come with the address of the page; the map hides what does not match from the start.
+    const filter = createFilter(document.getElementById('filter'), meta.landTypes, (state) => map.setFilter(state));
+    map.setFilter(filter.state());
+
+    foldWhenCovered(filter.root, legend);
+    foldWhenCovered(legend, filter.root);
+
     messageBox.hidden = true;
 
     /** @param {number|null} id null closes the panel */
@@ -87,6 +95,24 @@ async function start() {
             }
         }
     }
+}
+
+/**
+ * The filter and the legend share the left edge of the map. On a low window they overlap when
+ * both are open, so opening one of them folds the other.
+ *
+ * @param {HTMLDetailsElement} opened
+ * @param {HTMLDetailsElement} other
+ */
+function foldWhenCovered(opened, other) {
+    opened.addEventListener('toggle', () => {
+        const a = opened.getBoundingClientRect();
+        const b = other.getBoundingClientRect();
+
+        if (opened.open && other.open && a.bottom > b.top && b.bottom > a.top && a.right > b.left && b.right > a.left) {
+            other.open = false;
+        }
+    });
 }
 
 /**

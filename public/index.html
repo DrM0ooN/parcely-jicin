@@ -17,6 +17,28 @@
     <main class="stage">
         <div id="map" class="map"></div>
 
+        <div class="controls">
+            <details id="filter" class="filter" hidden>
+                <summary>Filtr <span id="filter-badge" class="filter__badge" hidden>zapnutý</span></summary>
+
+                <label class="filter__heading" for="filter-area">
+                    Minimální výměra: <output id="filter-area-value" for="filter-area"></output>
+                </label>
+                <input id="filter-area" class="filter__slider" type="range" min="0" step="1" value="0">
+
+                <div class="filter__heading">
+                    Druhy pozemků
+                    <span class="filter__shortcuts">
+                        <button id="filter-all" type="button">všechny</button>
+                        <button id="filter-none" type="button">žádný</button>
+                    </span>
+                </div>
+                <div id="filter-types" class="filter__types"></div>
+
+                <button id="filter-reset" class="filter__reset" type="button">Zrušit filtr</button>
+            </details>
+        </div>
+
         <aside id="panel" class="panel" aria-live="polite" hidden>
             <button id="panel-close" class="panel__close" type="button" aria-label="Zavřít">×</button>
             <div id="panel-body"></div>

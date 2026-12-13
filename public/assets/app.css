@@ -65,8 +65,8 @@ body {
 /* What all boxes floating above the map have in common. */
 .panel,
 .legend,
+.filter,
 .message {
-    position: absolute;
     z-index: 2;
     box-sizing: border-box;
     background: #fff;
@@ -76,6 +76,7 @@ body {
 
 /* Detail of the clicked parcel. */
 .panel {
+    position: absolute;
     top: 10px;
     right: 10px;
     width: 21rem;
@@ -148,6 +149,7 @@ body {
 
 /* Colours of the land types. */
 .legend {
+    position: absolute;
     bottom: 10px;
     left: 10px;
     max-width: 17rem;
@@ -188,8 +190,101 @@ body {
     color: #57606a;
 }
 
+/* The controls in the top left corner, next to the zoom buttons of the map. */
+.controls {
+    position: absolute;
+    z-index: 2;
+    top: 10px;
+    left: 50px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.filter {
+    width: 17rem;
+    max-width: calc(100vw - 70px);
+    /* On a very low window the filter scrolls instead of running off the page. */
+    max-height: calc(100vh - var(--header-height) - 20px);
+    overflow-y: auto;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.87rem;
+}
+
+/* Closed, the filter is only as wide as its title. */
+.filter:not([open]) {
+    width: auto;
+}
+
+.filter summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.filter__badge {
+    margin-left: 0.3rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 0.6rem;
+    background: #0b5cad;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.filter__heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+    font-weight: 600;
+}
+
+.filter__heading output {
+    font-weight: 400;
+}
+
+.filter__slider {
+    width: 100%;
+    margin: 0.3rem 0 0;
+}
+
+.filter__shortcuts button {
+    padding: 0 0.15rem;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-weight: 400;
+    color: #0b5cad;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.filter__types {
+    margin-top: 0.3rem;
+}
+
+.filter__types label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.08rem 0;
+    cursor: pointer;
+}
+
+.filter__types input {
+    margin: 0;
+}
+
+.filter__reset {
+    margin: 0.7rem 0 0.3rem;
+    font: inherit;
+    cursor: pointer;
+}
+
 /* "Loading", "no data yet" and errors, in the middle of the map. */
 .message {
+    position: absolute;
     top: 30%;
     left: 50%;
     width: 30rem;
