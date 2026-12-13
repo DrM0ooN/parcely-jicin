@@ -13,6 +13,7 @@ use ParcelMap\Http\Request;
 use ParcelMap\Http\Response;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -25,12 +26,14 @@ final class ParcelApiTest extends TestCase
     private const HOLIN = 641243;
 
     private ParcelRepository $repository;
+    private UnitStatistics $statistics;
     private App $app;
 
     protected function setUp(): void
     {
         $database = new Database(Database::IN_MEMORY);
         $this->repository = new ParcelRepository($database);
+        $this->statistics = new UnitStatistics($database);
         $this->app = new App(new Config(), $database);
     }
 
@@ -309,6 +312,7 @@ final class ParcelApiTest extends TestCase
     {
         $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1), $this->parcel(2)], null);
         $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [], null);
+        $this->statistics->refreshAll();
 
         $response = $this->get('/api/units');
 
@@ -322,6 +326,7 @@ final class ParcelApiTest extends TestCase
                         'parcelCount' => 0,
                         'extent' => null,
                         'labelPoint' => null,
+                        'statistics' => null,
                     ],
                     [
                         'code' => self::JICIN,
@@ -330,6 +335,15 @@ final class ParcelApiTest extends TestCase
                         'extent' => [15.25, 50.5, 15.5, 50.75],
                         // No outline was imported, so the name goes to the middle of the parcels.
                         'labelPoint' => [15.375, 50.625],
+                        'statistics' => [
+                            'areaM2' => 200,
+                            'arableAreaM2' => 0,
+                            // JSON has one kind of number: a share of exactly zero arrives as 0.
+                            'arableShare' => 0,
+                            'arableParcelCount' => 0,
+                            'arableMedianM2' => null,
+                            'landTypeAreasM2' => ['Garden' => 200],
+                        ],
                     ],
                 ],
             ],
@@ -343,10 +357,47 @@ final class ParcelApiTest extends TestCase
             [[[15.0, 50.0], [15.5, 50.0], [15.5, 50.25], [15.0, 50.25], [15.0, 50.0]]],
         ]);
         $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$outline, $this->parcel(1)], null);
+        $this->statistics->refreshAll();
 
         $units = $this->decode($this->get('/api/units'))['units'];
 
         self::assertSame([15.25, 50.125], $units[0]['labelPoint']);
+    }
+
+    public function testUnitsCarryTheFiguresOfTheDistrictOverview(): void
+    {
+        $this->importParcelsForTheSummary();
+        $this->statistics->refreshAll();
+
+        [$holin, $jicin] = $this->decode($this->get('/api/units'))['units'];
+
+        // Jicin: gardens of 100, 400 and 1,000 m2 and one field of 20,000 m2.
+        self::assertSame(
+            [
+                'areaM2' => 21500,
+                'arableAreaM2' => 20000,
+                'arableShare' => 0.9302,
+                'arableParcelCount' => 1,
+                'arableMedianM2' => 20000,
+                'landTypeAreasM2' => ['ArableGround' => 20000, 'Garden' => 1500],
+            ],
+            $jicin['statistics'],
+        );
+        // Holin: a field of 5,000 m2 and a forest of 10,000 m2.
+        self::assertSame(0.3333, $holin['statistics']['arableShare']);
+        self::assertSame(5000, $holin['statistics']['arableMedianM2']);
+    }
+
+    public function testAUnitWhoseStatisticsWereNeverComputedHasNone(): void
+    {
+        // The state of a database imported before the statistics existed, until stats:build is run.
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1)], null);
+
+        $units = $this->decode($this->get('/api/units'))['units'];
+
+        self::assertNull($units[0]['statistics']);
+        self::assertNull($units[0]['labelPoint']);
+        self::assertSame(1, $units[0]['parcelCount']);
     }
 
     public function testUnitsIsAnEmptyListBeforeTheFirstImport(): void

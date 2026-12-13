@@ -223,17 +223,49 @@ final class ParcelRepository
      * letter ("Češov") sort after "Z". Whoever shows the list to a person
      * should sort it again by Czech rules.
      *
-     * @return list<array<string, mixed>> code, name, parcel_count, min_lon, min_lat, max_lon, max_lat,
-     *                                    outline (GeoJSON MultiPolygon as text, or null)
+     * The outline is left out on purpose: it is long, and reading it made this query the slow
+     * part of GET /api/units. What the map needs from it, the place for the name, is stored
+     * with the statistics of the unit.
+     *
+     * @return list<array<string, mixed>> code, name, parcel_count, min_lon, min_lat, max_lon, max_lat, and from
+     *                                    the statistics label_lon, label_lat and arable_median_m2 - all three
+     *                                    null when the statistics of the unit were never computed
      */
     public function units(): array
     {
         return $this->database->pdo()
             ->query(
-                'SELECT code, name, parcel_count, min_lon, min_lat, max_lon, max_lat, outline
-                   FROM cadastral_unit ORDER BY name',
+                'SELECT u.code, u.name, u.parcel_count, u.min_lon, u.min_lat, u.max_lon, u.max_lat,
+                        s.label_lon, s.label_lat, s.arable_median_m2
+                   FROM cadastral_unit u
+                   LEFT JOIN unit_statistics s ON s.unit_code = u.code
+                  ORDER BY u.name',
             )
             ->fetchAll();
+    }
+
+    /**
+     * Parcels and area per land type for every cadastral unit, as UnitStatistics stored them.
+     *
+     * @return array<int, array<string, array{parcelCount: int, areaM2: int}>> unit code => land type => totals;
+     *                                                                         a unit without statistics is absent
+     */
+    public function landTypesByUnit(): array
+    {
+        $rows = $this->database->pdo()->query(
+            'SELECT unit_code, land_type, parcel_count, area_m2 FROM unit_land_type ORDER BY unit_code, land_type',
+        );
+
+        $byUnit = [];
+
+        foreach ($rows as $row) {
+            $byUnit[$row['unit_code']][$row['land_type']] = [
+                'parcelCount' => $row['parcel_count'],
+                'areaM2' => $row['area_m2'],
+            ];
+        }
+
+        return $byUnit;
     }
 
     /**

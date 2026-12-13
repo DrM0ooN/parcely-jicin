@@ -9,6 +9,7 @@ use ParcelMap\Domain\CadastralUnitOutline;
 use ParcelMap\Domain\Parcel;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -250,14 +251,41 @@ final class ParcelRepositoryTest extends TestCase
             [
                 [
                     'code' => self::HOLIN, 'name' => 'Holín', 'parcel_count' => 2,
-                    'min_lon' => 15.0, 'min_lat' => 50.0, 'max_lon' => 15.1, 'max_lat' => 50.1, 'outline' => null,
+                    'min_lon' => 15.0, 'min_lat' => 50.0, 'max_lon' => 15.1, 'max_lat' => 50.1,
+                    'label_lon' => null, 'label_lat' => null, 'arable_median_m2' => null,
                 ],
                 [
                     'code' => self::JICIN, 'name' => 'Jičín', 'parcel_count' => 1,
-                    'min_lon' => 15.25, 'min_lat' => 50.5, 'max_lon' => 15.5, 'max_lat' => 50.75, 'outline' => null,
+                    'min_lon' => 15.25, 'min_lat' => 50.5, 'max_lon' => 15.5, 'max_lat' => 50.75,
+                    'label_lon' => null, 'label_lat' => null, 'arable_median_m2' => null,
                 ],
             ],
             $this->repository->units(),
+        );
+    }
+
+    public function testTheListOfUnitsCarriesTheirStatisticsOnceTheyAreComputed(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: 3000, landType: 'ArableGround'),
+            $this->parcel(2, area: 400, landType: 'Garden'),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [$this->parcel(10, unit: self::HOLIN)], null);
+        (new UnitStatistics($this->database))->refresh(self::JICIN);
+
+        [$holin, $jicin] = $this->repository->units();
+
+        // The parcel of the helper is a triangle from 15.0 to 15.1 and from 50.0 to 50.1.
+        self::assertSame([15.05, 50.05, 3000], [$jicin['label_lon'], $jicin['label_lat'], $jicin['arable_median_m2']]);
+        self::assertSame([null, null, null], [$holin['label_lon'], $holin['label_lat'], $holin['arable_median_m2']]);
+        self::assertSame(
+            [
+                self::JICIN => [
+                    'ArableGround' => ['parcelCount' => 1, 'areaM2' => 3000],
+                    'Garden' => ['parcelCount' => 1, 'areaM2' => 400],
+                ],
+            ],
+            $this->repository->landTypesByUnit(),
         );
     }
 

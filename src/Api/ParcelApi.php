@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace ParcelMap\Api;
 
-use ParcelMap\Domain\LabelPoint;
 use ParcelMap\Http\Request;
 use ParcelMap\Http\Response;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use ParcelMap\Tiles\ZoomPolicy;
 
 /**
@@ -162,10 +162,15 @@ final class ParcelApi
     }
 
     /**
-     * GET /api/units - the imported cadastral units: for the search form, and for the names on the map.
+     * GET /api/units - the imported cadastral units with the figures the district overview is
+     * drawn from, and the place for their names on the map.
+     *
+     * Everything here was computed when the unit was imported; the request only reads it.
      */
     public function units(): Response
     {
+        $landTypes = $this->parcels->landTypesByUnit();
+
         return Response::json([
             'units' => array_map(fn (array $row): array => [
                 'code' => $row['code'],
@@ -173,7 +178,8 @@ final class ParcelApi
                 'parcelCount' => $row['parcel_count'],
                 // A unit can be imported and still have no parcels, and then no extent either.
                 'extent' => $row['min_lon'] === null ? null : $this->boundingBox($row),
-                'labelPoint' => $this->labelPoint($row),
+                'labelPoint' => $row['label_lon'] === null ? null : [$row['label_lon'], $row['label_lat']],
+                'statistics' => $this->statistics($row, $landTypes[$row['code']] ?? []),
             ], $this->parcels->units()),
         ]);
     }
@@ -249,6 +255,32 @@ final class ParcelApi
     }
 
     /**
+     * @param array<string, mixed>                                  $row       a row of ParcelRepository::units()
+     * @param array<string, array{parcelCount: int, areaM2: int}> $landTypes what the unit has of each land type
+     *
+     * @return array<string, mixed>|null null for a unit without parcels, or one whose statistics were never computed
+     */
+    private function statistics(array $row, array $landTypes): ?array
+    {
+        if ($landTypes === []) {
+            return null;
+        }
+
+        $area = array_sum(array_column($landTypes, 'areaM2'));
+        $arable = $landTypes[UnitStatistics::ARABLE_LAND] ?? ['parcelCount' => 0, 'areaM2' => 0];
+
+        return [
+            'areaM2' => $area,
+            'arableAreaM2' => $arable['areaM2'],
+            // A part of the whole, 0 to 1; four decimals are a hundredth of a percent.
+            'arableShare' => $area > 0 ? round($arable['areaM2'] / $area, 4) : null,
+            'arableParcelCount' => $arable['parcelCount'],
+            'arableMedianM2' => $row['arable_median_m2'],
+            'landTypeAreasM2' => array_map(static fn (array $totals): int => $totals['areaM2'], $landTypes),
+        ];
+    }
+
+    /**
      * The spatial index stores 32-bit floats, which come back as numbers like
      * 15.378210067749023. Seven decimals (about a centimetre) is the precision
      * of the source data; anything beyond that is noise.
@@ -257,35 +289,6 @@ final class ParcelApi
      *
      * @return array{float, float, float, float}
      */
-    /**
-     * Where the map writes the name of the unit: inside its outline, or in the middle of its
-     * parcels when the source file had no outline.
-     *
-     * @param array<string, mixed> $row a row of ParcelRepository::units()
-     *
-     * @return array{float, float}|null
-     */
-    private function labelPoint(array $row): ?array
-    {
-        if ($row['outline'] !== null) {
-            $outline = json_decode($row['outline'], true, 512, JSON_THROW_ON_ERROR);
-            $point = LabelPoint::of($outline['coordinates']);
-
-            if ($point !== null) {
-                return $point;
-            }
-        }
-
-        if ($row['min_lon'] === null) {
-            return null;
-        }
-
-        return [
-            round(($row['min_lon'] + $row['max_lon']) / 2, 7),
-            round(($row['min_lat'] + $row['max_lat']) / 2, 7),
-        ];
-    }
-
     private function boundingBox(array $row): array
     {
         return [
