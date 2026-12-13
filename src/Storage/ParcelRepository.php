@@ -262,6 +262,40 @@ final class ParcelRepository
     }
 
     /**
+     * For each land type: how many parcels have at least $minAreaM2, and their area together.
+     *
+     * This feeds the counter of the map filter. The query is answered from the index on
+     * (land_type, area_m2) alone; reading the parcel rows, with their geometry, took eight
+     * times longer on the whole district. A parcel without a known area counts as area 0,
+     * the same rule the map tiles use.
+     *
+     * @return array<string, array{parcelCount: int, areaM2: int}> keyed by land type ("" for parcels
+     *                                                             without one); types with no parcel are absent
+     */
+    public function totalsByLandType(int $minAreaM2): array
+    {
+        // The cast is needed for the same reason as in parcelsInBox(): PDO sends the number as text.
+        $statement = $this->database->pdo()->prepare(
+            "SELECT COALESCE(land_type, '') AS land_type, COUNT(*) AS parcel_count, COALESCE(SUM(area_m2), 0) AS area_m2
+               FROM parcel
+              WHERE COALESCE(area_m2, 0) >= CAST(? AS INTEGER)
+              GROUP BY land_type",
+        );
+        $statement->execute([$minAreaM2]);
+
+        $totals = [];
+
+        foreach ($statement as $row) {
+            $totals[$row['land_type']] = [
+                'parcelCount' => (int) $row['parcel_count'],
+                'areaM2' => (int) $row['area_m2'],
+            ];
+        }
+
+        return $totals;
+    }
+
+    /**
      * Parcels whose bounding box overlaps the given box and whose area is at least $minAreaM2.
      *
      * This is the query behind every map tile. The spatial index narrows the

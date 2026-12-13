@@ -335,6 +335,63 @@ final class ParcelRepositoryTest extends TestCase
         self::assertSame([3], $this->idsInBox($everywhere, 101));
     }
 
+    public function testAddsUpParcelsAndAreaForEachLandType(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: 400, landType: 'Garden'),
+            $this->parcel(2, area: 600, landType: 'Garden'),
+            $this->parcel(3, area: 20000, landType: 'ArableGround'),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(4, unit: self::HOLIN, area: 5000, landType: 'ArableGround'),
+        ], null);
+
+        self::assertSame(
+            [
+                'ArableGround' => ['parcelCount' => 2, 'areaM2' => 25000],
+                'Garden' => ['parcelCount' => 2, 'areaM2' => 1000],
+            ],
+            $this->repository->totalsByLandType(0),
+        );
+    }
+
+    public function testTheTotalsLeaveOutParcelsBelowTheMinimumArea(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: 499, landType: 'Garden'),
+            $this->parcel(2, area: 500, landType: 'Garden'),
+            $this->parcel(3, area: 20000, landType: 'ArableGround'),
+        ], null);
+
+        self::assertSame(
+            [
+                'ArableGround' => ['parcelCount' => 1, 'areaM2' => 20000],
+                'Garden' => ['parcelCount' => 1, 'areaM2' => 500],
+            ],
+            $this->repository->totalsByLandType(500),
+        );
+        // A land type with no parcel left is not listed at all.
+        self::assertSame(['ArableGround'], array_keys($this->repository->totalsByLandType(501)));
+        self::assertSame([], $this->repository->totalsByLandType(20001));
+    }
+
+    public function testInTheTotalsAParcelWithoutAreaCountsAsZeroAndOneWithoutLandTypeHasAnEmptyKey(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: null, landType: 'Garden'),
+            $this->parcel(2, area: 70, landType: null),
+        ], null);
+
+        self::assertSame(
+            [
+                '' => ['parcelCount' => 1, 'areaM2' => 70],
+                'Garden' => ['parcelCount' => 1, 'areaM2' => 0],
+            ],
+            $this->repository->totalsByLandType(0),
+        );
+        self::assertSame([''], array_keys($this->repository->totalsByLandType(1)));
+    }
+
     public function testFindsTheOutlinesOfUnitsThatOverlapABox(): void
     {
         $jicin = new CadastralUnitOutline(self::JICIN, 'Jičín', [[[[15.0, 50.0], [15.2, 50.0], [15.2, 50.1], [15.0, 50.0]]]]);
@@ -402,7 +459,14 @@ final class ParcelRepositoryTest extends TestCase
     /**
      * @param list<array{float, float}>|null $ring
      */
-    private function parcel(int $id, ?array $ring = null, int $unit = self::JICIN, ?string $label = null, ?int $area = 100): Parcel
+    private function parcel(
+        int $id,
+        ?array $ring = null,
+        int $unit = self::JICIN,
+        ?string $label = null,
+        ?int $area = 100,
+        ?string $landType = 'Garden',
+    ): Parcel
     {
         return new Parcel(
             id: $id,
@@ -411,7 +475,7 @@ final class ParcelRepositoryTest extends TestCase
             municipalityName: 'Jičín',
             label: $label ?? (string) $id,
             areaM2: $area,
-            landType: 'Garden',
+            landType: $landType,
             landUse: null,
             buildingId: null,
             changedAt: null,

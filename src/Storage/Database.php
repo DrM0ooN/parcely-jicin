@@ -57,6 +57,8 @@ final class Database
         );
 
         CREATE INDEX IF NOT EXISTS parcel_by_unit_and_label ON parcel (cadastral_unit_code, label);
+        -- Lets the filter counter add up parcels from the index alone, without touching the geometry.
+        CREATE INDEX IF NOT EXISTS parcel_by_land_type_and_area ON parcel (land_type, area_m2);
 
         CREATE VIRTUAL TABLE IF NOT EXISTS parcel_bbox USING rtree (id, min_lon, max_lon, min_lat, max_lat);
         SQL;
