@@ -70,7 +70,8 @@ Další možnosti:
 | `php bin/console import --all` | celý okres, všech 240 katastrálních území |
 | `php bin/console import --force` | stáhne a naimportuje znovu, i když se na serveru nic nezměnilo |
 
-Čtyři výchozí území jsou 10 MB dat a 17 577 parcel a u mě se stáhla a naimportovala za 7 sekund.
+Čtyři výchozí území jsou 10 MB dat a 17 577 parcel a u mě se stáhla a naimportovala za 7 až
+9 sekund.
 Celý okres je 151 MB a 271 688 parcel a trval asi 4 minuty.
 
 Pro každé území příkaz vypíše jeden řádek: kód, název, počet parcel, čas a co se stalo:
@@ -111,7 +112,7 @@ php bin/console tiles:build
 ```
 
 Příkaz projde celé naimportované území pro přiblížení 8 až 16 a dlaždice uloží do `var/tiles/`.
-Pro čtyři výchozí území je to 537 dlaždic a asi 10 sekund, pro celý okres 12 498 dlaždic
+Pro čtyři výchozí území je to 537 dlaždic a 8 až 10 sekund, pro celý okres 12 498 dlaždic
 (56 MiB) a necelých 4,5 minuty.
 Pro každé přiblížení vypíše počet dlaždic, kolik z nich je prázdných, velikost před kompresí
 a po ní, největší dlaždici a čas; na konci pět největších dlaždic. Když jedno přiblížení trvá
@@ -143,9 +144,14 @@ Server se zastaví klávesami Ctrl+C.
 
 Pro celý okres se místo druhého řádku pustí `php bin/console import --all`, zbytek je stejný.
 
+Tenhle postup jsem na závěr prošel na čistém klonu repozitáře se čtyřmi výchozími územími:
+`doctor`, `import` (9,3 s), `tiles:build` (8,2 s), server a stránka v Chrome, pak
+`composer install` a testy.
+
 ## Mapa
 
-Po spuštění se mapa otevře nad vším, co je naimportované.
+Po spuštění se mapa otevře nad vším, co je naimportované. Se čtyřmi výchozími územími jsou to
+rovnou parcely; přehled okresu se ukáže po oddálení, nebo hned, když je naimportovaný celý okres.
 
 - **Přehled okresu.** Dokud je na obrazovce celý okres, mapa místo parcel vybarví celá katastrální
   území podle jednoho ukazatele. V legendě vlevo dole se volí mezi dvěma: „Podíl orné půdy“
