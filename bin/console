@@ -5,15 +5,38 @@ declare(strict_types=1);
 
 use ParcelMap\Cli\Application;
 use ParcelMap\Cli\DoctorCommand;
+use ParcelMap\Cli\ImportCommand;
 use ParcelMap\Cli\Output;
 use ParcelMap\Config;
 use ParcelMap\Environment\PhpIniEditor;
+use ParcelMap\Import\CadastralUnitCatalog;
+use ParcelMap\Import\CpxReader;
+use ParcelMap\Import\HttpDownloader;
+use ParcelMap\Import\ParcelImporter;
+use ParcelMap\Storage\Database;
+use ParcelMap\Storage\ParcelRepository;
 
 require __DIR__ . '/../src/autoload.php';
 
+// All objects are put together here, in one place, and handed to the commands
+// through their constructors. Nothing below opens a file or a connection yet.
 $config = new Config();
+$database = new Database($config->databasePath());
+
+// Companies often allow outgoing traffic only through a proxy and announce it in this variable.
+$proxy = getenv('HTTPS_PROXY') ?: getenv('https_proxy') ?: null;
 
 $application = new Application(new Output());
 $application->add(new DoctorCommand($config, new PhpIniEditor()));
+$application->add(new ImportCommand(
+    new CadastralUnitCatalog($config->resourcesDir() . '/cadastral-units.csv'),
+    new ParcelImporter(
+        new HttpDownloader(proxy: $proxy),
+        new CpxReader(),
+        new ParcelRepository($database),
+        $config->downloadDir(),
+    ),
+    $database,
+));
 
 exit($application->run($argv));
