@@ -30,6 +30,12 @@ final class Config
         return $this->projectDir . '/public';
     }
 
+    /** Small versioned data files: the list of cadastral units and the code lists. */
+    public function resourcesDir(): string
+    {
+        return $this->projectDir . '/resources';
+    }
+
     /** Raw files downloaded from ČÚZK, kept so a re-import does not download again. */
     public function downloadDir(): string
     {
