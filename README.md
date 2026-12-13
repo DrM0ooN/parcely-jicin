@@ -4,8 +4,8 @@ Webová mapa parcel okresu Jičín nad otevřenými daty ČÚZK. Po kliknutí na
 informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
 > **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
-> v prohlížeči, zatím nad čtyřmi katastrálními územími. Zbývá celý okres, měření a ladění
-> (viz historie commitů).
+> v prohlížeči, vyzkoušené a změřené nad celým okresem (240 katastrálních území, 271 688 parcel).
+> Zbývá doladit pravidla pro oddálenou mapu a závěrečné úpravy (viz historie commitů).
 
 ## Požadavky
 
@@ -285,8 +285,9 @@ metrů a většina parcel je menší než pixel; posílat je nemá smysl. Pravid
   37 983 m² a 151 930 m² (přiblížení 8).
 - Hranice katastrálních území jsou v každé dlaždici, takže i nejširší pohled má strukturu.
 
-Čtyři pixely jsem vybral měřením na čtyřech výchozích územích (tabulka je níž). Pro celý okres
-je to výchozí hodnota, kterou ověřím, až budu mít naimportovaný celý okres.
+Čtyři pixely jsem vybral měřením na čtyřech výchozích územích. Nad celým okresem jsem pak změřil
+8, 4 i 2 pixely (tabulky jsou v části „Co jsem naměřil: celý okres“); konečná hodnota se z nich
+teprve vybere.
 
 **Tvary zjednodušuji o jednu jednotku dlaždice, tedy o osminu pixelu.**
 Dlaždice má 4096 × 4096 jednotek a na obrazovce 512 pixelů. Bod, jehož vypuštění posune hranici
@@ -407,8 +408,9 @@ a vestavěný server PHP, který vyřizuje jeden požadavek po druhém, nedělá
 - Vestavěný server PHP se občas na 10 až 25 ms zadrhne, a to u jakéhokoli požadavku včetně
   statického souboru, který se k mému kódu vůbec nedostane. Příčinu jsem nenašel. Typická
   hotová dlaždice trvá 1,2 ms, ale kvůli těm prodlevám je 95 % požadavků „do 13 ms“.
-- Formát dlaždic zatím ověřují jen moje vlastní testy (včetně dvou příkladů ze specifikace).
-  Skutečný důkaz bude až mapa v prohlížeči v dalším kroku.
+- Formát dlaždic nejdřív ověřovaly jen moje vlastní testy (včetně dvou příkladů ze specifikace).
+  Později jsem tři hotové dlaždice přečetl referenčním dekodérem `@mapbox/vector-tile` a MapLibre
+  je kreslí, takže formát sedí.
 - MapLibre od verze 6 už nevydává soubor pro obyčejnou značku `<script>`, jen moduly (`.mjs`),
   a svůj worker si načítá sama ze stejné složky. Prohlížeč modul odmítne, když ho server pošle
   se špatným typem obsahu, tak jsem si ve zdrojovém kódu PHP ověřil, že vestavěný server posílá
@@ -420,6 +422,18 @@ a vestavěný server PHP, který vyřizuje jeden požadavek po druhém, nedělá
   má proto vlastní malou ikonu.
 - Chrome spuštěný bez okna (headless) kreslil mapu skutečnou grafickou kartou. Díky tomu šla
   mapa zkoušet a měřit skriptem, včetně snímků obrazovky.
+- Parcel v okrese je 271 688. Podle velikosti souborů jsem čekal řádově 250 000.
+- Celý okres se kreslí snáz než samotné město. Pole a lesy jsou velké, takže pravidlo 4 pixelů
+  na přiblížení 10 vykreslí 62 % plochy okresu, kdežto u čtyř území kolem Jičína jen 45 %.
+- Strop 500 KiB na dlaždici pravidlo 4 pixelů v okrese těsně nedrží: čtyři dlaždice na
+  přiblíženích 10 a 11 mají 506 až 603 KiB. V prohlížeči to na mém počítači poznat nebylo.
+- `/api/units` trvá nad celým okresem 99 ms. Obrysy 240 území mají dohromady 2,6 MiB textu
+  a kvůli bodu pro název se při každém požadavku všechny dekódují (65 ms) a počítá se jejich
+  těžiště (28 ms). Správné místo pro ten výpočet je import.
+- `/api/meta` trvá 19,5 ms, ačkoli jen sčítá 240 řádků. Sloupec s časem importu je v tabulce
+  až za obrysem a SQLite musí u každého řádku dlouhý obrys přeskočit; zjištění verze dat tak
+  stojí 5 ms a souhrn dalších 5 až 7 ms. Hotových dlaždic se to netýká, ty se posílají dřív,
+  než se databáze otevře.
 
 ### Co jsem naměřil: import
 
@@ -550,3 +564,108 @@ Při druhém průchodu s dlaždicemi v mezipaměti prohlížeče vyšla čísla 
 měl 30,3 ms. Žádný snímek nepřesáhl 33 ms a prohlížeč nenahlásil žádnou dlouhou úlohu (nad 50 ms).
 
 Stránka bez knihovny má 23 kB, MapLibre 1,7 MB; vestavěný server PHP statické soubory nekomprimuje.
+
+### Co jsem naměřil: celý okres
+
+Měřeno 13. 12. 2026 na stejném počítači. Při měření na něm běžely i jiné programy; samotné
+vyřízení požadavku (statický soubor) trvalo 1,6 ms proti 0,4 ms při dřívějších měřeních, takže
+časy odpovědí v téhle části nejde přímo srovnávat s tabulkami výše.
+
+**Import** příkazem `php bin/console import --all`:
+
+| Co | Hodnota |
+|---|---|
+| Katastrálních území | 240 ve 111 obcích, žádné neselhalo |
+| Parcel | 271 688 (v jednom území 161 až 12 307, medián 847) |
+| Výměra všech parcel | 88 686 ha |
+| Stažená data | 240 souborů ZIP, 151,0 MB |
+| Stažení a import 236 území (čtyři výchozí už byla aktuální) | 244,7 s |
+| Druhé spuštění, nic se nezměnilo | 66,3 s, z toho 48 s jsou pauzy mezi dotazy na server ČÚZK (240 × 0,2 s) |
+| Nejvyšší spotřeba paměti | 2,0 MiB |
+| Velikost databáze | 161,4 MiB, z toho geometrie parcel 87,0 MiB |
+
+Přísné čtení souborů vydrželo: žádné území nemělo neočekávanou strukturu a žádné číslo parcely
+se v okrese neopakovalo.
+
+**Dlaždice** příkazem `php bin/console tiles:build`, pravidlo 4 pixely:
+
+| Přiblížení | Dlaždic | Z toho prázdných | Před kompresí | Po kompresi | Největší dlaždice | Čas |
+|---|---|---|---|---|---|---|
+| 8 | 2 | 0 | 70,7 KiB | 47,7 KiB | 41,3 KiB | 1,2 s |
+| 9 | 4 | 0 | 202,1 KiB | 138,9 KiB | 120,5 KiB | 0,9 s |
+| 10 | 9 | 3 | 1 042,5 KiB | 694,5 KiB | 602,9 KiB | 1,9 s |
+| 11 | 20 | 5 | 3 335,7 KiB | 2 241,9 KiB | 571,3 KiB | 4,0 s |
+| 12 | 54 | 13 | 6 929,3 KiB | 4 780,6 KiB | 389,9 KiB | 7,2 s |
+| 13 | 176 | 49 | 11 003,4 KiB | 7 737,5 KiB | 290,0 KiB | 11,1 s |
+| 14 | 630 | 192 | 15 205,5 KiB | 10 802,7 KiB | 232,2 KiB | 19,7 s |
+| 15 | 2 360 | 742 | 17 801,1 KiB | 13 071,2 KiB | 77,7 KiB | 50,7 s |
+| 16 | 9 243 | 3 076 | 23 323,7 KiB | 17 997,6 KiB | 33,0 KiB | 164,5 s |
+| **celkem** | **12 498** | **4 080** | **77,1 MiB** | **56,2 MiB** | **602,9 KiB** | **261,1 s** |
+
+Nejvyšší spotřeba paměti 8,0 MiB. Čtyři dlaždice přesahují 500 KiB, které jsem si dal jako strop:
+10/555/345 (602,9 KiB, po kompresi 400,0 KiB) a tři na přiblížení 11 (571,3, 560,6 a 505,9 KiB).
+
+**Nejmenší kreslená parcela: 8, 4 nebo 2 pixely.** Pro každé přiblížení podíl plochy okresu,
+který se vykreslí, největší dlaždice a počet dlaždic nad 500 KiB:
+
+| Přiblížení | 8 pixelů | 4 pixely (teď) | 2 pixely |
+|---|---|---|---|
+| 8 | 9 %, 33 KiB | 14 %, 41 KiB | 20 %, 58 KiB |
+| 9 | 20 %, 69 KiB | 30 %, 121 KiB | 45 %, 262 KiB |
+| 10 | 45 %, 289 KiB | 62 %, 603 KiB, 1 nad | 78 %, 1 089 KiB, 2 nad |
+| 11 | 78 %, 369 KiB | 88 %, 571 KiB, 3 nad | 93 %, 804 KiB, 6 nad |
+| 12 | 93 %, 282 KiB | 97 %, 390 KiB | 99 %, 508 KiB, 1 nad |
+| 13 | 99 %, 217 KiB | 100 %, 290 KiB | 100 %, 334 KiB |
+| Všechny dlaždice přiblížení 8–13 | 17,4 MiB | 22,1 MiB | 26,8 MiB |
+
+Okres jsou hlavně velká pole a lesy, proto se tu při stejném pravidle vykreslí větší část plochy
+než u čtyř území kolem města (na přiblížení 10 při 4 pixelech 62 % proti 45 %).
+
+**Silnější zjednodušení tvarů** (pravidlo 4 pixely), největší dlaždice:
+
+| Tolerance | Přiblížení 10 | Přiblížení 11 | Přiblížení 12 |
+|---|---|---|---|
+| 1 jednotka (teď) | 602,9 KiB | 571,3 KiB | 389,9 KiB |
+| 2 jednotky | 543,0 KiB | 512,7 KiB | 355,3 KiB |
+| 3 jednotky | 515,8 KiB | 486,7 KiB | 342,4 KiB |
+| 4 jednotky | 497,4 KiB | 471,2 KiB | 333,1 KiB |
+
+**Mapa v prohlížeči** (Chrome 159 bez okna, okno 1366 × 768, prázdná mezipaměť prohlížeče, každé
+měření dvakrát). Celý okres se do okna vejde na přiblížení 10,06, kreslí se tedy z dlaždic
+přiblížení 10. „Připraveno“ je okamžik, kdy worker předal stránce poslední zpracovanou dlaždici.
+
+| Pohled | Dlaždic | Přeneseno, 4 px / 2 px | Připraveno, 4 px / 2 px |
+|---|---|---|---|
+| První načtení stránky, celý okres | 9 (3 prázdné) | 697 / 1 210 KiB | 373 / 428–434 ms od začátku načítání |
+| Přiblížení 11, okolí Jičína | 9 | 2 049 / 2 800 KiB | 292–323 / 388–397 ms |
+| Přiblížení 12, okolí Jičína | 12 | 2 581 / 3 107 KiB | 334–337 / 403–404 ms |
+| Přiblížení 13, okolí Jičína | 6 | 659 / 726 KiB | 98–99 / 117–121 ms |
+| Přiblížení 14, střed Jičína | 12 | 636 KiB | 176–190 ms |
+| Přiblížení 16, střed Jičína | 8 | 136 KiB | 47–58 ms |
+
+Jedna dlaždice přišla podle pohledu za 9 až 32 ms (medián), nejdéle za 49 ms. Prohlížeč při
+načítání nenahlásil žádnou dlouhou úlohu (nad 50 ms). Mapa se přestane překreslovat asi 0,6 s po
+skoku na nové místo; to je postupné objevování dlaždic, které MapLibre dělá sama.
+
+Plynulost jsem měřil stejně jako dřív (délka snímků při tažení mapy, při kolečku z celého okresu
+na přiblížení 20 a zpět, při tažení na přiblíženích 11,5 až 14,5 a při pohybu myši nad parcelami).
+Medián snímku byl ve všech případech 6,1 ms u obou variant. Ve třech z deseti průchodů (dvakrát
+se 4 pixely, jednou se 2 pixely) klesl prohlížeč na několik sekund na 70 až 150 snímků za sekundu
+se snímky většinou do 21 ms; na variantě to nezáviselo. Nejdelší jednotlivé snímky měly 78,7 ms, 66,8 ms
+a 42,5 ms, každý jednou. Dlouhou úlohu prohlížeč nenahlásil žádnou.
+
+**API nad celým okresem** (curl, vestavěný server PHP):
+
+| Co | Medián | 95 % požadavků do |
+|---|---|---|
+| Statický soubor (pro srovnání) | 1,6 ms | 2,0 ms |
+| `/api/health`, 30× | 3,4 ms | 3,7 ms |
+| Detail parcely, 200 náhodných parcel | 5,7 ms | 6,9 ms |
+| Hledání podle čísla, 10 dotazů | 11,5 ms | 20,9 ms |
+| `/api/meta`, 30× | 19,5 ms | 20,5 ms |
+| `/api/units`, 30× | 98,8 ms | 103,3 ms |
+| Hotová dlaždice přiblížení 16, 200× | 3,4 ms | 3,8 ms |
+| Největší hotová dlaždice (400 KiB po kompresi), 100× | 3,8 ms | 25,0 ms |
+
+`/api/units` a `/api/meta` s velikostí okresu zpomalily víc, než jsem čekal; proč, je
+v „Co mě překvapilo“.
