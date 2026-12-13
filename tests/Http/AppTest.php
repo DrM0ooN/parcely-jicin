@@ -27,6 +27,16 @@ final class AppTest extends TestCase
         self::assertFalse($health['dataImported']);
     }
 
+    public function testARequestBeforeTheFirstImportDoesNotCreateTheDatabase(): void
+    {
+        $varDir = sys_get_temp_dir() . '/parcelmap-test-' . bin2hex(random_bytes(4));
+
+        $response = (new App(new Config(varDir: $varDir)))->handle(new Request('GET', '/api/parcels/1'));
+
+        self::assertSame(404, $response->status);
+        self::assertDirectoryDoesNotExist($varDir);
+    }
+
     public function testRootServesTheHtmlPage(): void
     {
         $response = (new App(new Config()))->handle(new Request('GET', '/'));

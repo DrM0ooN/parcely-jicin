@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace ParcelMap\Http;
 
+use ParcelMap\Api\CodeList;
+use ParcelMap\Api\ParcelApi;
 use ParcelMap\Config;
+use ParcelMap\Storage\Database;
+use ParcelMap\Storage\ParcelRepository;
 use Throwable;
 
 /**
@@ -13,9 +17,19 @@ use Throwable;
 final class App
 {
     private readonly Router $router;
+    private readonly Database $database;
 
-    public function __construct(private readonly Config $config)
+    /**
+     * @param Database|null $database the database to read from; tests pass an in-memory one
+     */
+    public function __construct(private readonly Config $config, ?Database $database = null)
     {
+        // Before the first import there is no database file, and a web request must not create one.
+        // An empty throw-away database stands in for it: every endpoint then answers "no data"
+        // by itself, with no special case anywhere.
+        $this->database = $database ?? new Database(
+            is_file($config->databasePath()) ? $config->databasePath() : Database::IN_MEMORY,
+        );
         $this->router = new Router();
         $this->registerRoutes();
     }
@@ -45,5 +59,14 @@ final class App
             // False until `bin/console import` has been run; the frontend uses it to explain an empty map.
             'dataImported' => is_file($this->config->databasePath()),
         ]));
+
+        // Creating these objects is cheap: neither the database nor the CSV files are opened until used.
+        $api = new ParcelApi(
+            new ParcelRepository($this->database),
+            new CodeList($this->config->resourcesDir() . '/land-types.csv'),
+            new CodeList($this->config->resourcesDir() . '/land-uses.csv'),
+        );
+
+        $this->router->get('/api/parcels/{id}', $api->parcel(...));
     }
 }

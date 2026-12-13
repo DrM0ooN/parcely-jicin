@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ParcelMap\Tests\Api;
+
+use ParcelMap\Config;
+use ParcelMap\Domain\CadastralUnit;
+use ParcelMap\Domain\Parcel;
+use ParcelMap\Http\App;
+use ParcelMap\Http\Request;
+use ParcelMap\Http\Response;
+use ParcelMap\Storage\Database;
+use ParcelMap\Storage\ParcelRepository;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Calls the API the way the front controller does, through App::handle(),
+ * against an in-memory database with a handful of parcels.
+ */
+final class ParcelApiTest extends TestCase
+{
+    private const JICIN = 659541;
+    private const HOLIN = 641243;
+
+    private ParcelRepository $repository;
+    private App $app;
+
+    protected function setUp(): void
+    {
+        $database = new Database(Database::IN_MEMORY);
+        $this->repository = new ParcelRepository($database);
+        $this->app = new App(new Config(), $database);
+    }
+
+    public function testParcelDetail(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            new Parcel(
+                id: 99632534010,
+                cadastralUnitCode: self::JICIN,
+                municipalityCode: 572659,
+                municipalityName: 'Jičín',
+                label: 'st. 4678',
+                areaM2: 5,
+                landType: 'BuiltUpArea',
+                landUse: 'Road',
+                buildingId: 4488897,
+                changedAt: '2026-02-06T11:06:38Z',
+                referencePoint: [15.3125, 50.4375],
+                rings: [[[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]],
+            ),
+        ], null);
+
+        $response = $this->get('/api/parcels/99632534010');
+
+        self::assertSame(200, $response->status);
+        self::assertSame('application/json; charset=utf-8', $response->headers['Content-Type']);
+        self::assertSame(
+            [
+                'id' => 99632534010,
+                'label' => 'st. 4678',
+                'areaM2' => 5,
+                'cadastralUnit' => ['code' => self::JICIN, 'name' => 'Jičín'],
+                'municipality' => ['code' => 572659, 'name' => 'Jičín'],
+                'landType' => ['code' => 'BuiltUpArea', 'label' => 'Zastavěná plocha a nádvoří'],
+                'landUse' => ['code' => 'Road', 'label' => 'Silnice'],
+                'hasBuilding' => true,
+                'changedAt' => '2026-02-06T11:06:38Z',
+                'referencePoint' => [15.3125, 50.4375],
+                'boundingBox' => [15.25, 50.5, 15.5, 50.75],
+                'geometry' => [
+                    'type' => 'Polygon',
+                    'coordinates' => [[[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]],
+                ],
+                'cadastreUrl' => 'https://nahlizenidokn.cuzk.gov.cz/ZobrazObjekt.aspx?typ=parcela&id=99632534010',
+            ],
+            $this->decode($response),
+        );
+    }
+
+    public function testParcelDetailLeavesOutWhatTheParcelDoesNotHave(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1)], null);
+
+        $parcel = $this->decode($this->get('/api/parcels/1'));
+
+        self::assertNull($parcel['landUse']);
+        self::assertNull($parcel['changedAt']);
+        self::assertNull($parcel['referencePoint']);
+        self::assertFalse($parcel['hasBuilding']);
+    }
+
+    public function testAnUnknownParcelIsNotFound(): void
+    {
+        $response = $this->get('/api/parcels/1');
+
+        self::assertSame(404, $response->status);
+        self::assertArrayHasKey('error', $this->decode($response));
+    }
+
+    public function testAParcelIdThatIsNotANumberIsABadRequest(): void
+    {
+        foreach (['abc', '12a', '-5', '1.5', '1234567890123456789'] as $id) {
+            $response = $this->get('/api/parcels/' . $id);
+
+            self::assertSame(400, $response->status, $id);
+            self::assertArrayHasKey('error', $this->decode($response));
+        }
+    }
+
+    /**
+     * @param array<string, string> $query
+     */
+    private function get(string $path, array $query = []): Response
+    {
+        return $this->app->handle(new Request('GET', $path, $query));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decode(Response $response): array
+    {
+        return json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private function parcel(int $id, int $unit = self::JICIN, ?string $label = null): Parcel
+    {
+        return new Parcel(
+            id: $id,
+            cadastralUnitCode: $unit,
+            municipalityCode: 572659,
+            municipalityName: 'Jičín',
+            label: $label ?? (string) $id,
+            areaM2: 100,
+            landType: 'Garden',
+            landUse: null,
+            buildingId: null,
+            changedAt: null,
+            referencePoint: null,
+            rings: [[[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]],
+        );
+    }
+}
