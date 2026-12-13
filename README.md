@@ -72,7 +72,8 @@ jsem ale neměl kde vyzkoušet.
 php -S localhost:8080 -t public public/index.php
 ```
 
-Aplikace pak běží na <http://localhost:8080>.
+Aplikace pak běží na <http://localhost:8080>. Otevírejte právě tuhle adresu, ne `http://127.0.0.1:8080`:
+server spuštěný jako `localhost` u mě poslouchal jen na IPv6 a na `127.0.0.1` neodpovídal.
 
 ## API
 
@@ -227,7 +228,9 @@ z `/api/meta`, takže jsou určené na jediném místě.
 - Vestavěný server PHP spuštěný jako `localhost:8080` u mě poslouchal jen na IPv6. Adresa
   `http://localhost:8080` funguje, `http://127.0.0.1:8080` neodpovídala.
 - Odkaz do Nahlížení do KN nejde ověřit skriptem: server spojení od programu bez prohlížeče
-  ukončí. Musí se vyzkoušet ručně v prohlížeči.
+  ukončí. V prohlížeči ale funguje a otevře přímo stránku parcely (parcelní číslo, obec,
+  katastrální území, číslo LV, výměra, druh pozemku, budova). Údaje o vlastníkovi jsou až za
+  přihlášením nebo za CAPTCHA.
 
 ### Co jsem naměřil: import
 

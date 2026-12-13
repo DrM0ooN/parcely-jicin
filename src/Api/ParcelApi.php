@@ -33,7 +33,10 @@ final class ParcelApi
     /** The search feeds a suggestion list, which is useless when long. */
     private const SEARCH_LIMIT = 10;
 
-    /** The page of the official cadastre viewer for a parcel; it is where owners are listed. */
+    /**
+     * The page of a parcel in the official cadastre viewer (Nahlizeni do KN). It adds what the open
+     * data lacks, the number of the title deed (LV); owner details are behind a login or CAPTCHA there.
+     */
     private const CADASTRE_URL = 'https://nahlizenidokn.cuzk.gov.cz/ZobrazObjekt.aspx?typ=parcela&id=%d';
 
     public function __construct(
