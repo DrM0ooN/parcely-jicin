@@ -61,6 +61,23 @@ final class Database
         CREATE INDEX IF NOT EXISTS parcel_by_land_type_and_area ON parcel (land_type, area_m2);
 
         CREATE VIRTUAL TABLE IF NOT EXISTS parcel_bbox USING rtree (id, min_lon, max_lon, min_lat, max_lat);
+
+        -- Figures per cadastral unit, computed from its parcels after an import (see UnitStatistics).
+        -- They have tables of their own on purpose: a column added to cadastral_unit would sit
+        -- behind the long outline text, and SQLite has to step over that text to reach it.
+        CREATE TABLE IF NOT EXISTS unit_statistics (
+            unit_code INTEGER PRIMARY KEY REFERENCES cadastral_unit(code),
+            label_lon REAL, label_lat REAL,    -- where the map writes the name of the unit
+            arable_median_m2 INTEGER           -- median area of its arable parcels; NULL when it has none
+        );
+
+        CREATE TABLE IF NOT EXISTS unit_land_type (
+            unit_code INTEGER NOT NULL REFERENCES cadastral_unit(code),
+            land_type TEXT NOT NULL,           -- empty text for parcels without a land type
+            parcel_count INTEGER NOT NULL,
+            area_m2 INTEGER NOT NULL,
+            PRIMARY KEY (unit_code, land_type)
+        ) WITHOUT ROWID;
         SQL;
 
     private ?PDO $pdo = null;

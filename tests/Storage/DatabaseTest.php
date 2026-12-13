@@ -20,7 +20,10 @@ final class DatabaseTest extends TestCase
             ->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'parcel_bbox_%' ORDER BY name")
             ->fetchAll(PDO::FETCH_COLUMN);
 
-        self::assertSame(['cadastral_unit', 'municipality', 'parcel', 'parcel_bbox'], $tables);
+        self::assertSame(
+            ['cadastral_unit', 'municipality', 'parcel', 'parcel_bbox', 'unit_land_type', 'unit_statistics'],
+            $tables,
+        );
     }
 
     public function testForeignKeysAreEnforced(): void
