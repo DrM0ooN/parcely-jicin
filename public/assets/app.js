@@ -8,6 +8,7 @@ import {renderLegend, renderMeasures, showLegendFace, showZoomHint} from './lege
 import {createMap} from './map.js';
 import {MEASURES, classify, hasStatistics} from './overview.js';
 import {createPanel} from './panel.js';
+import {createUnitCard} from './unit-card.js';
 
 // The measure the district overview is shaded by when the page opens.
 const MEASURE_AT_START = MEASURES[0].key;
@@ -50,6 +51,7 @@ async function start() {
     let pending = null;
 
     const panel = createPanel(document.getElementById('panel'), () => selectParcel(null));
+    const unitCard = createUnitCard(document.getElementById('unit-card'));
 
     // The overview needs the statistics of the units. A database imported before they existed
     // has none until `php bin/console stats:build` is run; the map then works without the overview.
@@ -68,6 +70,7 @@ async function start() {
                 onEmptyClick: () => selectParcel(null),
                 // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
                 onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
+                onUnitHover: (unit, point) => (unit === null ? unitCard.hide() : unitCard.show(unit, point)),
                 onOverviewLeads: (leads) => showLegendFace(legend, leads),
             },
         );

@@ -67,6 +67,7 @@ body {
 .legend,
 .filter,
 .switch,
+.card,
 .message {
     z-index: 2;
     box-sizing: border-box;
@@ -251,6 +252,39 @@ body {
 .switch input:focus-visible + span {
     outline: 2px solid #0b5cad;
     outline-offset: -2px;
+}
+
+/* What the mouse points at in the district overview. It follows the mouse and never takes it over. */
+.card {
+    position: absolute;
+    z-index: 3;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.87rem;
+    pointer-events: none;
+}
+
+.card__title {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 1rem;
+}
+
+.card__facts {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0.1rem 0.8rem;
+    margin: 0;
+}
+
+.card__facts dt {
+    color: #57606a;
+    white-space: nowrap;
+}
+
+.card__facts dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: right;
 }
 
 .filter {

@@ -20,9 +20,9 @@ const AERIAL_TILES = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/
 const AERIAL_MAX_ZOOM = 20;
 
 // The district overview shades whole cadastral units. Zooming in, it fades out between these two
-// zooms while the parcels fade in; the wheel moves both at once. Half way through, the legend
-// turns to the parcels and the mouse starts pointing at them. The fade ends at the zoom where
-// the opacity of the parcels starts to change anyway (see parcelFillOpacity).
+// zooms while the parcels fade in; the wheel moves both at once. Half way through, the mouse
+// stops pointing at units and starts pointing at parcels. The fade ends at the zoom where the
+// opacity of the parcels starts to change anyway (see parcelFillOpacity).
 const OVERVIEW_FADE_FROM_ZOOM = 10.5;
 const OVERVIEW_FADE_TO_ZOOM = 12;
 const OVERVIEW_LEADS_BELOW_ZOOM = (OVERVIEW_FADE_FROM_ZOOM + OVERVIEW_FADE_TO_ZOOM) / 2;
@@ -50,12 +50,14 @@ const isSelected = ['boolean', ['feature-state', 'selected'], false];
  * @param {(id: number) => void} handlers.onParcelClick
  * @param {() => void} handlers.onEmptyClick
  * @param {(zoom: number) => void} handlers.onZoom
+ * @param {(unit: object|null, point: {x: number, y: number}|null) => void} handlers.onUnitHover
  * @param {(leads: boolean) => void} handlers.onOverviewLeads called when the overview takes the
  *        map over from the parcels, or hands it back
  */
 export function createMap(container, meta, units, overview, handlers) {
     // What is shown right now. The functions further down turn it into paint properties.
     const view = {base: DEFAULT_BASE, overview: overview.visible, measure: overview.measure};
+    const unitsByCode = new Map(units.map((unit) => [unit.code, unit]));
 
     const map = new maplibregl.Map({
         container,
@@ -78,51 +80,104 @@ export function createMap(container, meta, units, overview, handlers) {
     map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
     map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-right');
 
-    let hoveredId = null;
+    let hoveredParcelId = null;
+    let hoveredUnitCode = null;
     let selectedId = null;
     let overviewLeads = null;
 
-    function setParcelState(id, state) {
+    function setState(sourceLayer, id, state) {
         if (id !== null) {
-            map.setFeatureState({source: SOURCE, sourceLayer: PARCELS, id}, state);
+            map.setFeatureState({source: SOURCE, sourceLayer, id}, state);
         }
     }
 
-    /** The id of the parcel under a point of the screen, or null. */
-    function parcelAt(point) {
-        const [parcel] = map.queryRenderedFeatures(point, {layers: ['parcel-fill']});
+    /** The id of the topmost feature of a layer under a point of the screen, or null. */
+    function featureAt(point, layer) {
+        const [feature] = map.queryRenderedFeatures(point, {layers: [layer]});
 
-        return parcel === undefined ? null : parcel.id;
+        return feature === undefined ? null : feature.id;
     }
 
-    function hover(id) {
-        if (id !== hoveredId) {
-            setParcelState(hoveredId, {hover: false});
-            setParcelState(id, {hover: true});
-            hoveredId = id;
-            map.getCanvas().style.cursor = id === null ? '' : 'pointer';
+    function hoverParcel(id) {
+        if (id !== hoveredParcelId) {
+            setState(PARCELS, hoveredParcelId, {hover: false});
+            setState(PARCELS, id, {hover: true});
+            hoveredParcelId = id;
         }
     }
 
-    /** While the overview leads, the picture is one of whole units and the mouse leaves the parcels alone. */
+    function hoverUnit(code, point) {
+        if (code === null && hoveredUnitCode === null) {
+            return;
+        }
+
+        if (code !== hoveredUnitCode) {
+            setState(UNITS, hoveredUnitCode, {hover: false});
+            setState(UNITS, code, {hover: true});
+            hoveredUnitCode = code;
+        }
+
+        // The card follows the mouse, so the page hears about every move, not only about a new unit.
+        handlers.onUnitHover(code === null ? null : unitsByCode.get(code) ?? null, code === null ? null : point);
+    }
+
+    /** While the overview leads, the mouse points at whole units; otherwise at parcels. */
     function leads() {
         return view.overview && map.getZoom() < OVERVIEW_LEADS_BELOW_ZOOM;
+    }
+
+    function pointAt(point) {
+        if (leads()) {
+            hoverParcel(null);
+            hoverUnit(featureAt(point, 'unit-hover'), point);
+        } else {
+            hoverUnit(null, null);
+            hoverParcel(featureAt(point, 'parcel-fill'));
+        }
+
+        map.getCanvas().style.cursor = hoveredParcelId === null && hoveredUnitCode === null ? '' : 'pointer';
+    }
+
+    function pointAtNothing() {
+        hoverParcel(null);
+        hoverUnit(null, null);
+        map.getCanvas().style.cursor = '';
     }
 
     /** Tells the page when the overview takes over or hands back; nothing when that did not change. */
     function announceWhoLeads() {
         if (leads() !== overviewLeads) {
             overviewLeads = leads();
-            hover(null);
+            // Whatever the mouse pointed at belongs to the other picture now.
+            pointAtNothing();
             handlers.onOverviewLeads(overviewLeads);
         }
     }
 
-    map.on('mousemove', (event) => hover(leads() ? null : parcelAt(event.point)));
-    map.on('mouseout', () => hover(null));
+    /** Flies to a unit, at least as close as it takes for the overview to give way to its parcels. */
+    function flyToUnit(unit) {
+        const camera = map.cameraForBounds(unit.extent, {padding: 40});
+
+        map.flyTo({center: camera.center, zoom: Math.max(camera.zoom, OVERVIEW_FADE_TO_ZOOM)});
+    }
+
+    map.on('mousemove', (event) => pointAt(event.point));
+    map.on('mouseout', pointAtNothing);
 
     map.on('click', (event) => {
-        const id = leads() ? null : parcelAt(event.point);
+        if (leads()) {
+            const unit = unitsByCode.get(featureAt(event.point, 'unit-hover'));
+
+            handlers.onEmptyClick();
+
+            if (unit !== undefined && unit.extent !== null) {
+                flyToUnit(unit);
+            }
+
+            return;
+        }
+
+        const id = featureAt(event.point, 'parcel-fill');
 
         if (id === null) {
             handlers.onEmptyClick();
@@ -211,8 +266,8 @@ export function createMap(container, meta, units, overview, handlers) {
 
         /** Marks one parcel as the selected one; null selects nothing. */
         select(id) {
-            setParcelState(selectedId, {selected: false});
-            setParcelState(id, {selected: true});
+            setState(PARCELS, selectedId, {selected: false});
+            setState(PARCELS, id, {selected: true});
             selectedId = id;
         },
     };
@@ -319,6 +374,30 @@ function mapStyle(meta, units, measures, view) {
                 paint: {
                     'line-color': unitOutlineColor(view.base),
                     'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
+                },
+            },
+            // The unit under the mouse: lighter, with a strong outline. The layer covers every
+            // unit with a fill that cannot be seen, which is also what the mouse is tested against.
+            {
+                id: 'unit-hover',
+                type: 'fill',
+                source: SOURCE,
+                'source-layer': UNITS,
+                maxzoom: OVERVIEW_FADE_TO_ZOOM,
+                paint: {
+                    'fill-color': '#ffffff',
+                    'fill-opacity': ['case', isHovered, 0.25, 0],
+                },
+            },
+            {
+                id: 'unit-hover-outline',
+                type: 'line',
+                source: SOURCE,
+                'source-layer': UNITS,
+                maxzoom: OVERVIEW_FADE_TO_ZOOM,
+                paint: {
+                    'line-color': '#111111',
+                    'line-width': ['case', isHovered, 3.5, 0],
                 },
             },
             {
