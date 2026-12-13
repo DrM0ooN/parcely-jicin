@@ -12,6 +12,7 @@ use ParcelMap\Import\ImportStatus;
 use ParcelMap\Import\ParcelImporter;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use ParcelMap\Tests\TemporaryDirectory;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -131,6 +132,32 @@ final class ParcelImporterTest extends TestCase
         );
     }
 
+    public function testTheImportAlsoComputesTheStatisticsOfTheUnit(): void
+    {
+        $this->importer->import($this->jicin);
+
+        self::assertSame(
+            ['BuiltUpArea' => 5, 'Garden' => 132, 'OtherArea' => 125],
+            $this->areasByLandType(),
+        );
+        // The outline in the fixture is a square from 15.30 to 15.42 and from 50.40 to 50.48;
+        // the name of the unit goes to its centre.
+        $label = $this->database->pdo()->query('SELECT label_lon, label_lat FROM unit_statistics')->fetch();
+        self::assertEqualsWithDelta(15.36, $label['label_lon'], 0.000001);
+        self::assertEqualsWithDelta(50.44, $label['label_lat'], 0.000001);
+    }
+
+    public function testAChangedFileAlsoChangesTheStatistics(): void
+    {
+        $this->importer->import($this->jicin);
+
+        // On Tuesday parcel 2388 (other area, 125 m2) no longer exists.
+        $this->server->publish(self::JICIN, $this->fixtureWithoutParcel('104201967010'), self::TUESDAY);
+        $this->importer->import($this->jicin);
+
+        self::assertSame(['BuiltUpArea' => 5, 'Garden' => 132], $this->areasByLandType());
+    }
+
     public function testAnUnreadableFileLeavesThePreviousDataInPlace(): void
     {
         $this->importer->import($this->jicin);
@@ -177,12 +204,24 @@ final class ParcelImporterTest extends TestCase
         $this->importer->import(new CadastralUnit(641243, 'Holín'));
     }
 
+    /**
+     * @return array<string, int> land type => square metres, as stored for the statistics
+     */
+    private function areasByLandType(): array
+    {
+        return $this->database->pdo()
+            ->query('SELECT land_type, area_m2 FROM unit_land_type ORDER BY land_type')
+            ->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
     private function importerFor(Database $database): ParcelImporter
     {
         return new ParcelImporter(
             $this->server,
             new CpxReader(),
+            $database,
             new ParcelRepository($database),
+            new UnitStatistics($database),
             $this->directory . '/downloads',
         );
     }

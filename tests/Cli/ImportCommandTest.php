@@ -13,6 +13,7 @@ use ParcelMap\Import\CpxReader;
 use ParcelMap\Import\ParcelImporter;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use ParcelMap\Tests\Import\FakeDownloader;
 use ParcelMap\Tests\TemporaryDirectory;
 use ParcelMap\Tiles\TileCache;
@@ -54,7 +55,9 @@ final class ImportCommandTest extends TestCase
             new ParcelImporter(
                 $this->server,
                 new CpxReader(),
+                $this->database,
                 new ParcelRepository($this->database),
+                new UnitStatistics($this->database),
                 $this->directory . '/downloads',
             ),
             $this->database,

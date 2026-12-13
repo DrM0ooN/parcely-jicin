@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace ParcelMap\Import;
 
 use ParcelMap\Domain\CadastralUnit;
+use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Storage\UnitStatistics;
 use ZipArchive;
 
 /**
@@ -23,7 +25,9 @@ final class ParcelImporter
     public function __construct(
         private readonly Downloader $downloader,
         private readonly CpxReader $reader,
+        private readonly Database $database,
         private readonly ParcelRepository $repository,
+        private readonly UnitStatistics $statistics,
         private readonly string $downloadDir,
     ) {
     }
@@ -48,11 +52,18 @@ final class ParcelImporter
             return new ImportResult(ImportStatus::Unchanged, $stored['parcelCount']);
         }
 
-        $parcelCount = $this->repository->replaceUnit(
-            $unit,
-            $this->reader->read($this->xmlUriInside($zipPath)),
-            $download->lastModified,
-        );
+        // The parcels and the statistics computed from them belong together: one transaction
+        // around both, so the database never holds new parcels with the figures of the old ones.
+        $parcelCount = $this->database->transaction(function () use ($unit, $zipPath, $download): int {
+            $parcelCount = $this->repository->replaceUnit(
+                $unit,
+                $this->reader->read($this->xmlUriInside($zipPath)),
+                $download->lastModified,
+            );
+            $this->statistics->refresh($unit->code);
+
+            return $parcelCount;
+        });
 
         return new ImportResult($download->downloaded ? ImportStatus::Downloaded : ImportStatus::Cached, $parcelCount);
     }
