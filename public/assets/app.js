@@ -10,7 +10,8 @@ import {MEASURES, classify, hasStatistics} from './overview.js';
 import {createPanel} from './panel.js';
 import {createUnitCard} from './unit-card.js';
 
-// The measure the district overview is shaded by when the page opens.
+// Whether the page opens with the district overview switched on, and shaded by which measure.
+const OVERVIEW_ON_AT_START = true;
 const MEASURE_AT_START = MEASURES[0].key;
 
 const messageBox = document.getElementById('message');
@@ -64,7 +65,7 @@ async function start() {
             document.getElementById('map'),
             meta,
             units,
-            {measures, measure: MEASURE_AT_START, visible: overviewAvailable},
+            {measures, measure: MEASURE_AT_START, visible: overviewAvailable && OVERVIEW_ON_AT_START},
             {
                 onParcelClick: selectParcel,
                 onEmptyClick: () => selectParcel(null),
@@ -90,7 +91,11 @@ async function start() {
     base.hidden = false;
 
     if (overviewAvailable) {
+        const overviewSwitch = document.getElementById('overview-switch');
+        overviewSwitch.checked = OVERVIEW_ON_AT_START;
+        overviewSwitch.addEventListener('change', () => map.setOverview(overviewSwitch.checked));
         renderMeasures(legend, measures, MEASURE_AT_START, (key) => map.setMeasure(key));
+        document.getElementById('overview').hidden = false;
     }
 
     foldWhenCovered(filter.root, legend);

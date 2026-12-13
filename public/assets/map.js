@@ -45,7 +45,7 @@ const isSelected = ['boolean', ['feature-state', 'selected'], false];
  * @param {object} meta the answer of GET /api/meta
  * @param {object[]} units the units of GET /api/units
  * @param {{measures: object[], measure: string, visible: boolean}} overview the measures as classify() returns
- *        them, the key of the one to start with, and whether there is an overview to show at all
+ *        them, the key of the one to start with, and whether the overview is switched on
  * @param {object} handlers
  * @param {(id: number) => void} handlers.onParcelClick
  * @param {() => void} handlers.onEmptyClick
@@ -197,7 +197,7 @@ export function createMap(container, meta, units, overview, handlers) {
     handlers.onZoom(map.getZoom());
     announceWhoLeads();
 
-    /** Makes the layers follow `view` after the base layer or the measure changed. */
+    /** Makes the layers follow `view` after the base layer, the overview or the measure changed. */
     function repaint() {
         styleLoaded.then(() => {
             map.setLayoutProperty('osm', 'visibility', visibility(view.base === 'map'));
@@ -249,6 +249,17 @@ export function createMap(container, meta, units, overview, handlers) {
          */
         setBase(base) {
             view.base = base;
+            repaint();
+        },
+
+        /**
+         * Switches the district overview on or off. Off, the parcels are drawn at every zoom
+         * and the mouse always points at parcels.
+         *
+         * @param {boolean} visible
+         */
+        setOverview(visible) {
+            view.overview = visible;
             repaint();
         },
 
