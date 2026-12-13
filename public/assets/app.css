@@ -379,6 +379,12 @@ body {
     margin: 0;
 }
 
+/* Shown while the district overview covers the parcels the filter works on. */
+.filter__hint {
+    margin: 0.7rem 0 0;
+    color: #57606a;
+}
+
 .filter__count {
     margin: 0.7rem 0 0.5rem;
     padding-top: 0.5rem;

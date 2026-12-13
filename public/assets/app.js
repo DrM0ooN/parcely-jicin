@@ -72,7 +72,11 @@ async function start() {
                 // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
                 onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
                 onUnitHover: (unit, point) => (unit === null ? unitCard.hide() : unitCard.show(unit, point)),
-                onOverviewLeads: (leads) => showLegendFace(legend, leads),
+                onOverviewLeads: (leads) => {
+                    showLegendFace(legend, leads);
+                    // The filter hides parcels, and under the overview there are none to see.
+                    document.getElementById('filter-hint').hidden = !leads;
+                },
             },
         );
     } catch (error) {
