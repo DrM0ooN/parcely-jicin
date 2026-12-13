@@ -1,10 +1,11 @@
-// Entry point of the page: asks the backend what there is to show, then puts the map
-// and the legend together.
+// Entry point of the page: asks the backend what there is to show, then puts the map,
+// the legend and the parcel panel together.
 
 import {getJson} from './api.js';
 import {formatDate, formatNumber} from './format.js';
 import {renderLegend, showZoomHint} from './legend.js';
 import {createMap} from './map.js';
+import {createPanel} from './panel.js';
 
 const messageBox = document.getElementById('message');
 const legend = document.getElementById('legend');
@@ -39,8 +40,17 @@ async function start() {
 
     renderLegend(legend, meta.landTypes);
 
+    // The request for the parcel the user clicked last. A click on another parcel cancels it,
+    // so a slow answer can never overwrite the panel of a newer click.
+    let pending = null;
+
+    const panel = createPanel(document.getElementById('panel'), () => selectParcel(null));
+    let map;
+
     try {
-        createMap(document.getElementById('map'), meta, units, {
+        map = createMap(document.getElementById('map'), meta, units, {
+            onParcelClick: selectParcel,
+            onEmptyClick: () => selectParcel(null),
             // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
             onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
         });
@@ -52,6 +62,31 @@ async function start() {
     }
 
     messageBox.hidden = true;
+
+    /** @param {number|null} id null closes the panel */
+    async function selectParcel(id) {
+        pending?.abort();
+        pending = null;
+        map.select(id);
+
+        if (id === null) {
+            panel.close();
+
+            return;
+        }
+
+        const request = new AbortController();
+        pending = request;
+        panel.showLoading();
+
+        try {
+            panel.showParcel(await getJson(`/api/parcels/${id}`, request.signal));
+        } catch (error) {
+            if (!request.signal.aborted) {
+                panel.showError();
+            }
+        }
+    }
 }
 
 /**

@@ -11,18 +11,20 @@ const UNITS = 'units';
 // Below this zoom a parcel is a few pixels wide and outlines would only blacken the map.
 const OUTLINES_FROM_ZOOM = 14;
 
+const SELECTED_COLOR = '#ffe600';
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
 // "Feature state" is a note the page attaches to a parcel by its id. The layers below read
 // it, so highlighting a parcel is one cheap call and no tile is loaded or parsed again.
 // A parcel cut in two by a tile border has the same id in both tiles and lights up whole.
 const isHovered = ['boolean', ['feature-state', 'hover'], false];
+const isSelected = ['boolean', ['feature-state', 'selected'], false];
 
 /**
  * @param {HTMLElement} container
  * @param {object} meta the answer of GET /api/meta
  * @param {object[]} units the units of GET /api/units
- * @param {{onZoom: (zoom: number) => void}} handlers
+ * @param {{onParcelClick: (id: number) => void, onEmptyClick: () => void, onZoom: (zoom: number) => void}} handlers
  */
 export function createMap(container, meta, units, handlers) {
     const map = new maplibregl.Map({
@@ -47,6 +49,7 @@ export function createMap(container, meta, units, handlers) {
     map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-right');
 
     let hoveredId = null;
+    let selectedId = null;
 
     function setParcelState(id, state) {
         if (id !== null) {
@@ -73,8 +76,27 @@ export function createMap(container, meta, units, handlers) {
     map.on('mousemove', (event) => hover(parcelAt(event.point)));
     map.on('mouseout', () => hover(null));
 
+    map.on('click', (event) => {
+        const id = parcelAt(event.point);
+
+        if (id === null) {
+            handlers.onEmptyClick();
+        } else {
+            handlers.onParcelClick(id);
+        }
+    });
+
     map.on('zoom', () => handlers.onZoom(map.getZoom()));
     handlers.onZoom(map.getZoom());
+
+    return {
+        /** Marks one parcel as the selected one; null selects nothing. */
+        select(id) {
+            setParcelState(selectedId, {selected: false});
+            setParcelState(id, {selected: true});
+            selectedId = id;
+        },
+    };
 }
 
 /**
@@ -120,13 +142,13 @@ function mapStyle(meta, units) {
                 source: SOURCE,
                 'source-layer': PARCELS,
                 paint: {
-                    'fill-color': landTypeColor(meta.landTypes),
+                    'fill-color': ['case', isSelected, SELECTED_COLOR, landTypeColor(meta.landTypes)],
                     // Dense when zoomed out, so the colours read as a land-use map; lighter when
                     // zoomed in, so streets and houses of the base map show through.
                     'fill-opacity': [
                         'interpolate', ['linear'], ['zoom'],
-                        12, ['case', isHovered, 0.9, 0.7],
-                        17, ['case', isHovered, 0.75, 0.5],
+                        12, ['case', isSelected, 0.9, isHovered, 0.9, 0.7],
+                        17, ['case', isSelected, 0.75, isHovered, 0.75, 0.5],
                     ],
                 },
             },
@@ -137,8 +159,12 @@ function mapStyle(meta, units) {
                 'source-layer': PARCELS,
                 minzoom: OUTLINES_FROM_ZOOM,
                 paint: {
-                    'line-color': 'rgba(40, 40, 40, 0.6)',
-                    'line-width': ['interpolate', ['linear'], ['zoom'], OUTLINES_FROM_ZOOM, 0.3, 18, 1.2],
+                    'line-color': ['case', isSelected, '#000000', 'rgba(40, 40, 40, 0.6)'],
+                    'line-width': [
+                        'interpolate', ['linear'], ['zoom'],
+                        OUTLINES_FROM_ZOOM, ['case', isSelected, 2.5, 0.3],
+                        18, ['case', isSelected, 4, 1.2],
+                    ],
                 },
             },
             {
