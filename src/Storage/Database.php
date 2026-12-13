@@ -114,6 +114,18 @@ final class Database
         $this->pdo()->query('PRAGMA wal_checkpoint(TRUNCATE)')->closeCursor();
     }
 
+    /**
+     * Size of the database as SQLite itself counts it: pages times page size.
+     * After checkpoint() this equals the size of the database file.
+     */
+    public function sizeInBytes(): int
+    {
+        $pdo = $this->pdo();
+
+        return (int) $pdo->query('PRAGMA page_count')->fetchColumn()
+            * (int) $pdo->query('PRAGMA page_size')->fetchColumn();
+    }
+
     private function connect(): PDO
     {
         if ($this->path !== self::IN_MEMORY) {
