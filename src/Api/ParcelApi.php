@@ -188,12 +188,21 @@ final class ParcelApi
     }
 
     /**
+     * The spatial index stores 32-bit floats, which come back as numbers like
+     * 15.378210067749023. Seven decimals (about a centimetre) is the precision
+     * of the source data; anything beyond that is noise.
+     *
      * @param array<string, mixed> $row
      *
      * @return array{float, float, float, float}
      */
     private function boundingBox(array $row): array
     {
-        return [$row['min_lon'], $row['min_lat'], $row['max_lon'], $row['max_lat']];
+        return [
+            round($row['min_lon'], 7),
+            round($row['min_lat'], 7),
+            round($row['max_lon'], 7),
+            round($row['max_lat'], 7),
+        ];
     }
 }

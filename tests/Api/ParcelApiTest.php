@@ -91,6 +91,25 @@ final class ParcelApiTest extends TestCase
         self::assertFalse($parcel['hasBuilding']);
     }
 
+    public function testTheBoundingBoxIsRoundedToThePrecisionOfTheData(): void
+    {
+        // Unlike the other test coordinates, these cannot be stored exactly as 32-bit floats.
+        $ring = [[15.3782677, 50.4524508], [15.378211, 50.4524241], [15.3782234, 50.4524166], [15.3782677, 50.4524508]];
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1, ring: $ring)], null);
+
+        [$minLon, $minLat, $maxLon, $maxLat] = $this->decode($this->get('/api/parcels/1'))['boundingBox'];
+
+        foreach ([$minLon, $minLat, $maxLon, $maxLat] as $value) {
+            self::assertSame(round($value, 7), $value);
+        }
+
+        // Still the box of the parcel, to within a metre or so.
+        self::assertEqualsWithDelta(15.378211, $minLon, 0.00001);
+        self::assertEqualsWithDelta(50.4524166, $minLat, 0.00001);
+        self::assertEqualsWithDelta(15.3782677, $maxLon, 0.00001);
+        self::assertEqualsWithDelta(50.4524508, $maxLat, 0.00001);
+    }
+
     public function testAnUnknownParcelIsNotFound(): void
     {
         $response = $this->get('/api/parcels/1');
@@ -276,7 +295,10 @@ final class ParcelApiTest extends TestCase
         return json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
     }
 
-    private function parcel(int $id, int $unit = self::JICIN, ?string $label = null): Parcel
+    /**
+     * @param list<array{float, float}>|null $ring
+     */
+    private function parcel(int $id, int $unit = self::JICIN, ?string $label = null, ?array $ring = null): Parcel
     {
         return new Parcel(
             id: $id,
@@ -290,7 +312,7 @@ final class ParcelApiTest extends TestCase
             buildingId: null,
             changedAt: null,
             referencePoint: null,
-            rings: [[[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]],
+            rings: [$ring ?? [[15.25, 50.5], [15.5, 50.5], [15.5, 50.75], [15.25, 50.5]]],
         );
     }
 }
