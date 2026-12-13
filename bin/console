@@ -7,6 +7,7 @@ use ParcelMap\Cli\Application;
 use ParcelMap\Cli\DoctorCommand;
 use ParcelMap\Cli\ImportCommand;
 use ParcelMap\Cli\Output;
+use ParcelMap\Cli\StatsBuildCommand;
 use ParcelMap\Cli\TilesBuildCommand;
 use ParcelMap\Config;
 use ParcelMap\Environment\PhpIniEditor;
@@ -28,6 +29,7 @@ require __DIR__ . '/../src/autoload.php';
 $config = new Config();
 $database = new Database($config->databasePath());
 $parcels = new ParcelRepository($database);
+$statistics = new UnitStatistics($database);
 $tileCache = new TileCache($config->tileCacheDir());
 $zoomPolicy = new ZoomPolicy();
 
@@ -43,13 +45,14 @@ $application->add(new ImportCommand(
         new CpxReader(),
         $database,
         $parcels,
-        new UnitStatistics($database),
+        $statistics,
         $config->downloadDir(),
     ),
     $database,
     $parcels,
     $tileCache,
 ));
+$application->add(new StatsBuildCommand($statistics));
 $application->add(new TilesBuildCommand($parcels, new TileBuilder($parcels, $zoomPolicy), $tileCache, $zoomPolicy));
 
 exit($application->run($argv));
