@@ -29,13 +29,15 @@ export function createFilter(root, landTypes, onChange) {
     const reset = root.querySelector('#filter-reset');
     const allCodes = landTypes.map((landType) => landType.code);
 
+    const initial = readAddress(allCodes);
     slider.max = String(AREA_STOPS.length - 1);
+    slider.value = String(AREA_STOPS.indexOf(initial.minArea));
 
     const checkboxes = landTypes.map((landType) => {
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.value = landType.code;
-        checkbox.checked = true;
+        checkbox.checked = initial.landTypes === null || initial.landTypes.includes(landType.code);
 
         const swatch = document.createElement('span');
         swatch.className = 'legend__swatch';
@@ -110,6 +112,7 @@ export function createFilter(root, landTypes, onChange) {
         const current = state();
 
         refresh();
+        writeAddress(current);
         onChange(current);
     }
 
@@ -143,7 +146,7 @@ export function createFilter(root, landTypes, onChange) {
     return {root, state};
 }
 
-/** "?minArea=5000&landTypes=ArableGround,Forest" */
+/** "?minArea=5000&landTypes=ArableGround,Forest" - the same text for the API and for the address of the page. */
 function apiQuery(state) {
     const query = new URLSearchParams();
 
@@ -159,6 +162,25 @@ function apiQuery(state) {
     const text = query.toString().replaceAll('%2C', ',');
 
     return text === '' ? '' : `?${text}`;
+}
+
+/** The filter of a link somebody opened. Anything the page does not understand counts as "not set". */
+function readAddress(allCodes) {
+    const query = new URLSearchParams(window.location.search);
+    const minArea = Number(query.get('minArea'));
+    const landTypes = query.get('landTypes');
+
+    return {
+        minArea: AREA_STOPS.includes(minArea) ? minArea : 0,
+        landTypes: landTypes === null ? null : landTypes.split(',').filter((code) => allCodes.includes(code)),
+    };
+}
+
+/** Keeps the filter in the address, next to the position of the map (which lives after the #). */
+function writeAddress(state) {
+    const address = new URL(window.location.href);
+    address.search = apiQuery(state);
+    window.history.replaceState(window.history.state, '', address);
 }
 
 /** @param {{parcelCount: number, areaM2: number}} summary */
