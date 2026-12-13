@@ -69,5 +69,7 @@ final class App
 
         $this->router->get('/api/parcels/{id}', $api->parcel(...));
         $this->router->get('/api/parcels', $api->search(...));
+        $this->router->get('/api/units', $api->units(...));
+        $this->router->get('/api/meta', $api->meta(...));
     }
 }

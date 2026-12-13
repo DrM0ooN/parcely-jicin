@@ -112,6 +112,58 @@ final class ParcelApi
         ]);
     }
 
+    /**
+     * GET /api/units - the imported cadastral units, for the search form.
+     */
+    public function units(): Response
+    {
+        return Response::json([
+            'units' => array_map(fn (array $row): array => [
+                'code' => $row['code'],
+                'name' => $row['name'],
+                'parcelCount' => $row['parcel_count'],
+                // A unit can be imported and still have no parcels, and then no extent either.
+                'extent' => $row['min_lon'] === null ? null : $this->boundingBox($row),
+            ], $this->parcels->units()),
+        ]);
+    }
+
+    /**
+     * GET /api/meta - what the page needs before it can draw anything:
+     * where the data is, how much there is, and the land-type legend.
+     */
+    public function meta(): Response
+    {
+        $summary = $this->parcels->summary();
+
+        return Response::json([
+            'unitCount' => $summary['unitCount'],
+            'parcelCount' => $summary['parcelCount'],
+            'extent' => $summary['extent'],
+            'importedAt' => $summary['lastImportedAt'],
+            'dataVersion' => $this->dataVersion($summary['lastImportedAt']),
+            'landTypes' => array_map(static fn (array $row): array => [
+                'code' => $row['code'],
+                'label' => $row['label_cs'],
+                'color' => $row['color'],
+            ], $this->landTypes->rows()),
+        ]);
+    }
+
+    /**
+     * A short text that changes whenever the data changes. The frontend puts
+     * it into tile URLs, so a browser never shows tiles cached from older data.
+     *
+     * Every import that changes something stamps a unit with the current
+     * time, so the latest stamp is such a text: "2026-12-13T13:32:21Z"
+     * becomes "20261213133221". An import that finds everything unchanged
+     * leaves the stamps, and therefore the version, alone.
+     */
+    private function dataVersion(?string $lastImportedAt): ?string
+    {
+        return $lastImportedAt === null ? null : preg_replace('/\D/', '', $lastImportedAt);
+    }
+
     private function isNumber(string $text, int $maxDigits): bool
     {
         return ctype_digit($text) && strlen($text) <= $maxDigits;

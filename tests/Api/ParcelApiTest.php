@@ -189,6 +189,77 @@ final class ParcelApiTest extends TestCase
         }
     }
 
+    public function testUnitsListsWhatIsImported(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1), $this->parcel(2)], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [], null);
+
+        $response = $this->get('/api/units');
+
+        self::assertSame(200, $response->status);
+        self::assertSame(
+            [
+                'units' => [
+                    ['code' => self::HOLIN, 'name' => 'Holín', 'parcelCount' => 0, 'extent' => null],
+                    ['code' => self::JICIN, 'name' => 'Jičín', 'parcelCount' => 2, 'extent' => [15.25, 50.5, 15.5, 50.75]],
+                ],
+            ],
+            $this->decode($response),
+        );
+    }
+
+    public function testUnitsIsAnEmptyListBeforeTheFirstImport(): void
+    {
+        self::assertSame(['units' => []], $this->decode($this->get('/api/units')));
+    }
+
+    public function testMetaDescribesTheImportedData(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1), $this->parcel(2)], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [$this->parcel(10, unit: self::HOLIN)], null);
+
+        $response = $this->get('/api/meta');
+        $meta = $this->decode($response);
+
+        self::assertSame(200, $response->status);
+        self::assertSame(2, $meta['unitCount']);
+        self::assertSame(3, $meta['parcelCount']);
+        self::assertSame([15.25, 50.5, 15.5, 50.75], $meta['extent']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $meta['importedAt']);
+        // The version is the import time reduced to its digits.
+        self::assertSame(preg_replace('/\D/', '', $meta['importedAt']), $meta['dataVersion']);
+        self::assertMatchesRegularExpression('/^\d{14}$/', $meta['dataVersion']);
+    }
+
+    public function testMetaCarriesTheLandTypeLegend(): void
+    {
+        $meta = $this->decode($this->get('/api/meta'));
+
+        self::assertCount(10, $meta['landTypes']);
+        self::assertSame(
+            ['code' => 'ArableGround', 'label' => 'Orná půda', 'color' => '#d9b36c'],
+            $meta['landTypes'][0],
+        );
+    }
+
+    public function testMetaBeforeTheFirstImportSaysThereIsNoData(): void
+    {
+        $meta = $this->decode($this->get('/api/meta'));
+
+        self::assertSame(0, $meta['unitCount']);
+        self::assertSame(0, $meta['parcelCount']);
+        self::assertNull($meta['extent']);
+        self::assertNull($meta['importedAt']);
+        self::assertNull($meta['dataVersion']);
+    }
+
+    public function testOnlyGetIsAllowed(): void
+    {
+        $response = $this->app->handle(new Request('POST', '/api/meta'));
+
+        self::assertSame(405, $response->status);
+    }
+
     /**
      * @param array<string, mixed> $query
      */
