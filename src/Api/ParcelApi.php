@@ -7,6 +7,7 @@ namespace ParcelMap\Api;
 use ParcelMap\Http\Request;
 use ParcelMap\Http\Response;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Tiles\ZoomPolicy;
 
 /**
  * The JSON endpoints behind the map: each public method answers one route.
@@ -43,6 +44,7 @@ final class ParcelApi
         private readonly ParcelRepository $parcels,
         private readonly CodeList $landTypes,
         private readonly CodeList $landUses,
+        private readonly ZoomPolicy $zoomPolicy,
     ) {
     }
 
@@ -132,8 +134,8 @@ final class ParcelApi
     }
 
     /**
-     * GET /api/meta - what the page needs before it can draw anything:
-     * where the data is, how much there is, and the land-type legend.
+     * GET /api/meta - what the page needs before it can draw anything: where the data is, how much
+     * there is, which version of it (for tile URLs), which zooms have tiles, and the land-type legend.
      */
     public function meta(): Response
     {
@@ -145,6 +147,8 @@ final class ParcelApi
             'extent' => $summary['extent'],
             'importedAt' => $summary['lastImportedAt'],
             'dataVersion' => $this->parcels->dataVersion(),
+            // The zooms that have tiles; the map magnifies the deepest ones when zoomed in further.
+            'tiles' => ['minZoom' => $this->zoomPolicy->minZoom, 'maxZoom' => $this->zoomPolicy->maxZoom],
             'landTypes' => array_map(static fn (array $row): array => [
                 'code' => $row['code'],
                 'label' => $row['label_cs'],

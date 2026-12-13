@@ -9,6 +9,10 @@ use ParcelMap\Api\ParcelApi;
 use ParcelMap\Config;
 use ParcelMap\Storage\Database;
 use ParcelMap\Storage\ParcelRepository;
+use ParcelMap\Tiles\TileBuilder;
+use ParcelMap\Tiles\TileCache;
+use ParcelMap\Tiles\TileEndpoint;
+use ParcelMap\Tiles\ZoomPolicy;
 use Throwable;
 
 /**
@@ -64,6 +68,10 @@ final class App
         $this->router->get('/api/parcels', fn (Request $request): Response => $this->parcelApi()->search($request));
         $this->router->get('/api/units', fn (): Response => $this->parcelApi()->units());
         $this->router->get('/api/meta', fn (): Response => $this->parcelApi()->meta());
+        $this->router->get(
+            '/tiles/{z}/{x}/{y}.mvt',
+            fn (Request $request, array $params): Response => $this->tileEndpoint()->tile($request, $params),
+        );
     }
 
     private function parcelApi(): ParcelApi
@@ -72,6 +80,20 @@ final class App
             $this->parcels(),
             new CodeList($this->config->resourcesDir() . '/land-types.csv'),
             new CodeList($this->config->resourcesDir() . '/land-uses.csv'),
+            new ZoomPolicy(),
+        );
+    }
+
+    private function tileEndpoint(): TileEndpoint
+    {
+        $parcels = $this->parcels();
+        $policy = new ZoomPolicy();
+
+        return new TileEndpoint(
+            $parcels,
+            new TileBuilder($parcels, $policy),
+            new TileCache($this->config->tileCacheDir()),
+            $policy,
         );
     }
 

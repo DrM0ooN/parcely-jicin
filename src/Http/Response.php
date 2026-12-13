@@ -35,6 +35,32 @@ final class Response
         return self::json(['error' => $message], $status);
     }
 
+    /**
+     * A map tile in the Mapbox Vector Tile format.
+     *
+     * The body is sent gzip-compressed as it comes from the tile cache; every
+     * browser accepts that, and MapLibre asks for nothing else. An empty
+     * string is a tile with nothing in it and is answered with 204 No Content,
+     * which MapLibre treats as an empty tile.
+     *
+     * @param bool $cacheForever true when the URL names the data version the tile was built from: the same
+     *                           URL can then never mean other content, and the browser may keep it for good
+     */
+    public static function vectorTile(string $compressedTile, bool $cacheForever): self
+    {
+        $headers = ['Cache-Control' => $cacheForever ? 'public, max-age=31536000, immutable' : 'no-store'];
+
+        if ($compressedTile === '') {
+            return new self(204, '', $headers);
+        }
+
+        return new self(200, $compressedTile, [
+            'Content-Type' => 'application/vnd.mapbox-vector-tile',
+            'Content-Encoding' => 'gzip',
+            'Content-Length' => (string) strlen($compressedTile),
+        ] + $headers);
+    }
+
     public function send(): void
     {
         http_response_code($this->status);
