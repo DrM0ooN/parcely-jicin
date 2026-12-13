@@ -592,8 +592,8 @@ je přehled pryč.
 
 Nevýhoda: protože jsou území a parcely ve stejných dlaždicích, stáhne prohlížeč pro pohled na
 okres i parcely, které přehled zakrývá (čísla jsou v měření). Samostatná sada dlaždic jen
-s územími by první načtení zmenšila; nechal jsem to být, pravidla dlaždic jsem v tomhle kroku
-měnit nechtěl.
+s územími by první načtení zmenšila; nechal jsem to být a je to první položka v části „Co bych
+s více časem udělal jinak“.
 
 ### Co mě překvapilo
 
@@ -685,6 +685,47 @@ měnit nechtěl.
   až za obrysem a SQLite musí u každého řádku dlouhý obrys přeskočit; zjištění verze dat tak
   stojí 5 ms a souhrn dalších 5 až 7 ms. Hotových dlaždic se to netýká, ty se posílají dřív,
   než se databáze otevře.
+
+### Co bych s více časem udělal jinak
+
+- **Dlaždice jen s územími pro první pohled.** Pohled na celý okres stáhne 697 KiB dlaždic
+  i s parcelami, které přehled okresu zakrývá. Malá samostatná sada dlaždic jen s hranicemi území
+  by první načtení zmenšila.
+- **Skutečný webový server místo vývojového.** Vestavěný server PHP vyřizuje jeden požadavek po
+  druhém, statické soubory nekomprimuje (samotná MapLibre má 1,7 MB) a bez opcache překládá
+  každý soubor PHP při každém požadavku znovu. Pro provoz bych použil běžný webový server
+  s opcache a kompresí; hotové dlaždice by pak mohl posílat rovnou on, bez PHP.
+- **Slučování sousedních parcel stejného druhu při oddálení.** Teď malé parcely při oddálení
+  vynechávám, takže na přiblížení 10 je vykresleno 62 % plochy okresu a v zástavbě zůstávají
+  mezery. Sloučené plochy by daly souvislý obraz a menší dlaždice. Chce to ale spolehlivé
+  sjednocování mnohoúhelníků, které jsem v čistém PHP psát nechtěl.
+- **PostGIS pro větší území.** Okresu SQLite stačí. Pro kraj nebo celou republiku bych přešel na
+  PostGIS, která umí dlaždice stavět sama a tvary slučovat a zjednodušovat.
+- **Přírůstkové aktualizace.** Import, který změní jediné území, zahodí všechny dlaždice. Šlo by
+  přestavět jen ty nad změněným územím.
+- **Testy JavaScriptu.** PHP má 263 testů, JavaScript žádný; mapu jsem zkoušel skriptem
+  v prohlížeči a ručně. Aspoň funkce bez mapy (třídy přehledu, formátování, filtr) by si testy
+  zasloužily.
+- **Vlastníci.** Otevřená data neobsahují vlastníka ani list vlastnictví, a to je pro výkup
+  pozemků podstatné. Vedlo by to přes placené služby ČÚZK.
+
+### Jak jsem používal AI
+
+Úlohu jsem dělal s pomocí AI a říkám to otevřeně.
+
+- **Plánování a rešerše** jsem dělal s Claudem v chatu: ověření zdrojů ČÚZK, srovnání možných
+  postupů a sepsané zadání krok za krokem. Ve stejném chatu jsem nechával zkontrolovat každý
+  hotový krok.
+- **Kód** psal Claude Code ve VS Code, krok za krokem podle toho zadání. Commity proto mají
+  v patičce řádek `Co-Authored-By`. Stejně vznikal i tento soubor a měření v něm: Claude Code je
+  psal a pouštěl jako součást každého kroku.
+- **Já** jsem u každého kroku rozhodoval (postup, prahové hodnoty, která rozšíření ano a která
+  ne), aplikaci jsem spouštěl a kontroloval a četl jsem zprávu a commity každého kroku.
+
+### Kolik času to zabralo
+
+> **DOPLNIT PŘED ODESLÁNÍM:** celkem ___ hodin. (Zadání počítá se 4 až 12 hodinami; pokud to
+> bylo víc, patří sem i věta proč.)
 
 ### Co jsem naměřil: import
 
