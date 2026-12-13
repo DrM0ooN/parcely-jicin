@@ -184,6 +184,24 @@ body {
     border-radius: 2px;
 }
 
+/* The choice of the measure the district overview is shaded by. */
+.legend__measures {
+    margin-top: 0.4rem;
+}
+
+.legend__measures label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    padding: 0.08rem 0;
+    cursor: pointer;
+}
+
+.legend__measures input {
+    flex: none;
+    margin: 0;
+}
+
 .legend__hint {
     margin: 0.5rem 0 0.1rem;
     padding-top: 0.4rem;

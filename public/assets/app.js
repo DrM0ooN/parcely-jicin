@@ -4,9 +4,13 @@
 import {getJson} from './api.js';
 import {createFilter} from './filter.js';
 import {formatDate, formatNumber} from './format.js';
-import {renderLegend, showZoomHint} from './legend.js';
+import {renderLegend, renderMeasures, showLegendFace, showZoomHint} from './legend.js';
 import {createMap} from './map.js';
+import {MEASURES, classify, hasStatistics} from './overview.js';
 import {createPanel} from './panel.js';
+
+// The measure the district overview is shaded by when the page opens.
+const MEASURE_AT_START = MEASURES[0].key;
 
 const messageBox = document.getElementById('message');
 const legend = document.getElementById('legend');
@@ -46,15 +50,27 @@ async function start() {
     let pending = null;
 
     const panel = createPanel(document.getElementById('panel'), () => selectParcel(null));
+
+    // The overview needs the statistics of the units. A database imported before they existed
+    // has none until `php bin/console stats:build` is run; the map then works without the overview.
+    const overviewAvailable = hasStatistics(units);
+    const measures = MEASURES.map((measure) => classify(units, measure));
     let map;
 
     try {
-        map = createMap(document.getElementById('map'), meta, units, {
-            onParcelClick: selectParcel,
-            onEmptyClick: () => selectParcel(null),
-            // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
-            onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
-        });
+        map = createMap(
+            document.getElementById('map'),
+            meta,
+            units,
+            {measures, measure: MEASURE_AT_START, visible: overviewAvailable},
+            {
+                onParcelClick: selectParcel,
+                onEmptyClick: () => selectParcel(null),
+                // Tiles are made for whole zoom levels; 13.9 still shows the tiles of zoom 13.
+                onZoom: (zoom) => showZoomHint(legend, Math.floor(zoom) < meta.tiles.allParcelsFromZoom),
+                onOverviewLeads: (leads) => showLegendFace(legend, leads),
+            },
+        );
     } catch (error) {
         // MapLibre needs WebGL 2; without it there is nothing to draw with.
         showMessage('Mapu se nepodařilo spustit', [`Prohlížeč hlásí: ${error.message}`], true);
@@ -69,6 +85,10 @@ async function start() {
     const base = document.getElementById('base');
     base.addEventListener('change', (event) => map.setBase(event.target.value));
     base.hidden = false;
+
+    if (overviewAvailable) {
+        renderMeasures(legend, measures, MEASURE_AT_START, (key) => map.setMeasure(key));
+    }
 
     foldWhenCovered(filter.root, legend);
     foldWhenCovered(legend, filter.root);

@@ -19,6 +19,18 @@ const DEFAULT_BASE = 'map';
 const AERIAL_TILES = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}';
 const AERIAL_MAX_ZOOM = 20;
 
+// The district overview shades whole cadastral units. Zooming in, it fades out between these two
+// zooms while the parcels fade in; the wheel moves both at once. Half way through, the legend
+// turns to the parcels and the mouse starts pointing at them. The fade ends at the zoom where
+// the opacity of the parcels starts to change anyway (see parcelFillOpacity).
+const OVERVIEW_FADE_FROM_ZOOM = 10.5;
+const OVERVIEW_FADE_TO_ZOOM = 12;
+const OVERVIEW_LEADS_BELOW_ZOOM = (OVERVIEW_FADE_FROM_ZOOM + OVERVIEW_FADE_TO_ZOOM) / 2;
+const OVERVIEW_OPACITY = 0.8;
+
+// How long the colours of the overview take to change into those of the other measure.
+const MEASURE_CHANGE_MS = 600;
+
 const SELECTED_COLOR = '#ffe600';
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
@@ -32,12 +44,22 @@ const isSelected = ['boolean', ['feature-state', 'selected'], false];
  * @param {HTMLElement} container
  * @param {object} meta the answer of GET /api/meta
  * @param {object[]} units the units of GET /api/units
- * @param {{onParcelClick: (id: number) => void, onEmptyClick: () => void, onZoom: (zoom: number) => void}} handlers
+ * @param {{measures: object[], measure: string, visible: boolean}} overview the measures as classify() returns
+ *        them, the key of the one to start with, and whether there is an overview to show at all
+ * @param {object} handlers
+ * @param {(id: number) => void} handlers.onParcelClick
+ * @param {() => void} handlers.onEmptyClick
+ * @param {(zoom: number) => void} handlers.onZoom
+ * @param {(leads: boolean) => void} handlers.onOverviewLeads called when the overview takes the
+ *        map over from the parcels, or hands it back
  */
-export function createMap(container, meta, units, handlers) {
+export function createMap(container, meta, units, overview, handlers) {
+    // What is shown right now. The functions further down turn it into paint properties.
+    const view = {base: DEFAULT_BASE, overview: overview.visible, measure: overview.measure};
+
     const map = new maplibregl.Map({
         container,
-        style: mapStyle(meta, units),
+        style: mapStyle(meta, units, overview.measures, view),
         // The first view shows everything that is imported ...
         bounds: meta.extent,
         fitBoundsOptions: {padding: 40},
@@ -58,6 +80,7 @@ export function createMap(container, meta, units, handlers) {
 
     let hoveredId = null;
     let selectedId = null;
+    let overviewLeads = null;
 
     function setParcelState(id, state) {
         if (id !== null) {
@@ -81,11 +104,25 @@ export function createMap(container, meta, units, handlers) {
         }
     }
 
-    map.on('mousemove', (event) => hover(parcelAt(event.point)));
+    /** While the overview leads, the picture is one of whole units and the mouse leaves the parcels alone. */
+    function leads() {
+        return view.overview && map.getZoom() < OVERVIEW_LEADS_BELOW_ZOOM;
+    }
+
+    /** Tells the page when the overview takes over or hands back; nothing when that did not change. */
+    function announceWhoLeads() {
+        if (leads() !== overviewLeads) {
+            overviewLeads = leads();
+            hover(null);
+            handlers.onOverviewLeads(overviewLeads);
+        }
+    }
+
+    map.on('mousemove', (event) => hover(leads() ? null : parcelAt(event.point)));
     map.on('mouseout', () => hover(null));
 
     map.on('click', (event) => {
-        const id = parcelAt(event.point);
+        const id = leads() ? null : parcelAt(event.point);
 
         if (id === null) {
             handlers.onEmptyClick();
@@ -98,8 +135,31 @@ export function createMap(container, meta, units, handlers) {
     // layers before that waits for this promise; afterwards it runs at once.
     const styleLoaded = new Promise((resolve) => map.once('style.load', resolve));
 
-    map.on('zoom', () => handlers.onZoom(map.getZoom()));
+    map.on('zoom', () => {
+        handlers.onZoom(map.getZoom());
+        announceWhoLeads();
+    });
     handlers.onZoom(map.getZoom());
+    announceWhoLeads();
+
+    /** Makes the layers follow `view` after the base layer or the measure changed. */
+    function repaint() {
+        styleLoaded.then(() => {
+            map.setLayoutProperty('osm', 'visibility', visibility(view.base === 'map'));
+            map.setLayoutProperty('aerial', 'visibility', visibility(view.base === 'aerial'));
+            map.setPaintProperty('parcel-fill', 'fill-opacity', parcelFillOpacity(view));
+            map.setLayerZoomRange('parcel-fill', parcelsFromZoom(view), 24);
+            map.setPaintProperty('parcel-outline', 'line-color', parcelOutlineColor(view.base));
+            map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(view.base));
+
+            for (const measure of overview.measures) {
+                map.setLayoutProperty(overviewLayer(measure.key), 'visibility', visibility(view.overview));
+                map.setPaintProperty(overviewLayer(measure.key), 'fill-opacity', overviewOpacity(view, measure.key));
+            }
+
+            announceWhoLeads();
+        });
+    }
 
     return {
         /**
@@ -133,13 +193,20 @@ export function createMap(container, meta, units, handlers) {
          * @param {'map'|'aerial'} base
          */
         setBase(base) {
-            styleLoaded.then(() => {
-                map.setLayoutProperty('osm', 'visibility', visibility(base === 'map'));
-                map.setLayoutProperty('aerial', 'visibility', visibility(base === 'aerial'));
-                map.setPaintProperty('parcel-fill', 'fill-opacity', parcelFillOpacity(base));
-                map.setPaintProperty('parcel-outline', 'line-color', parcelOutlineColor(base));
-                map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(base));
-            });
+            view.base = base;
+            repaint();
+        },
+
+        /**
+         * Shades the units by another measure. Each measure has a layer of its own, and the two
+         * swap by changing their opacity, which MapLibre animates; a change of colour inside
+         * one layer would jump.
+         *
+         * @param {string} key the key of one of the measures
+         */
+        setMeasure(key) {
+            view.measure = key;
+            repaint();
         },
 
         /** Marks one parcel as the selected one; null selects nothing. */
@@ -153,10 +220,10 @@ export function createMap(container, meta, units, handlers) {
 
 /**
  * The picture, bottom layer first: the base (the OpenStreetMap street map or the aerial photo of
- * CUZK, one of them visible), parcels coloured by land type, parcel outlines, outlines of the
- * cadastral units and their names.
+ * CUZK, one of them visible), parcels coloured by land type, parcel outlines, the district
+ * overview (cadastral units shaded by a measure), outlines of the units and their names.
  */
-function mapStyle(meta, units) {
+function mapStyle(meta, units, measures, view) {
     return {
         version: 8,
         sources: {
@@ -196,22 +263,23 @@ function mapStyle(meta, units) {
             },
         },
         layers: [
-            {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: visibility(DEFAULT_BASE === 'map')}},
+            {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: visibility(view.base === 'map')}},
             // A hidden layer downloads nothing: the photo is requested from CUZK only when it is switched on.
             {
                 id: 'aerial',
                 type: 'raster',
                 source: 'aerial',
-                layout: {visibility: visibility(DEFAULT_BASE === 'aerial')},
+                layout: {visibility: visibility(view.base === 'aerial')},
             },
             {
                 id: 'parcel-fill',
                 type: 'fill',
                 source: SOURCE,
                 'source-layer': PARCELS,
+                minzoom: parcelsFromZoom(view),
                 paint: {
                     'fill-color': ['case', isSelected, SELECTED_COLOR, landTypeColor(meta.landTypes)],
-                    'fill-opacity': parcelFillOpacity(DEFAULT_BASE),
+                    'fill-opacity': parcelFillOpacity(view),
                 },
             },
             {
@@ -221,7 +289,7 @@ function mapStyle(meta, units) {
                 'source-layer': PARCELS,
                 minzoom: OUTLINES_FROM_ZOOM,
                 paint: {
-                    'line-color': parcelOutlineColor(DEFAULT_BASE),
+                    'line-color': parcelOutlineColor(view.base),
                     'line-width': [
                         'interpolate', ['linear'], ['zoom'],
                         OUTLINES_FROM_ZOOM, ['case', isSelected, 2.5, 0.3],
@@ -229,13 +297,27 @@ function mapStyle(meta, units) {
                     ],
                 },
             },
+            // One layer per measure, of which one is opaque at a time; see setMeasure().
+            ...measures.map((measure) => ({
+                id: overviewLayer(measure.key),
+                type: 'fill',
+                source: SOURCE,
+                'source-layer': UNITS,
+                maxzoom: OVERVIEW_FADE_TO_ZOOM,
+                layout: {visibility: visibility(view.overview)},
+                paint: {
+                    'fill-color': unitColor(measure),
+                    'fill-opacity': overviewOpacity(view, measure.key),
+                    'fill-opacity-transition': {duration: MEASURE_CHANGE_MS},
+                },
+            })),
             {
                 id: 'unit-outline',
                 type: 'line',
                 source: SOURCE,
                 'source-layer': UNITS,
                 paint: {
-                    'line-color': unitOutlineColor(DEFAULT_BASE),
+                    'line-color': unitOutlineColor(view.base),
                     'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
                 },
             },
@@ -278,14 +360,48 @@ function visibility(visible) {
  * On the street map they are dense when zoomed out, so the colours read as a land-use map, and
  * lighter when zoomed in, so streets and houses show through. On the aerial photo they are much
  * lighter throughout: there the photo is the point and the colour only a tint.
+ *
+ * With the district overview on, the parcels start invisible and reach their usual opacity
+ * over the zooms in which the overview fades out. MapLibre allows the zoom only as the input
+ * of the outermost "interpolate", so the fade is one more stop of the same expression.
  */
-function parcelFillOpacity(base) {
-    const [far, near, farMarked, nearMarked] = base === 'aerial' ? [0.35, 0.15, 0.6, 0.45] : [0.7, 0.5, 0.9, 0.75];
+function parcelFillOpacity(view) {
+    const [far, near, farMarked, nearMarked] =
+        view.base === 'aerial' ? [0.35, 0.15, 0.6, 0.45] : [0.7, 0.5, 0.9, 0.75];
 
     return [
         'interpolate', ['linear'], ['zoom'],
+        ...(view.overview ? [OVERVIEW_FADE_FROM_ZOOM, 0] : []),
         12, ['case', isSelected, farMarked, isHovered, farMarked, far],
         17, ['case', isSelected, nearMarked, isHovered, nearMarked, near],
+    ];
+}
+
+/** Under the overview the parcels are not drawn at all: an invisible parcel still costs time. */
+function parcelsFromZoom(view) {
+    return view.overview ? OVERVIEW_FADE_FROM_ZOOM : 0;
+}
+
+function overviewLayer(measureKey) {
+    return `overview-${measureKey}`;
+}
+
+/** Full up to the zoom where the fade starts, gone where it ends; the layer of the other measure is transparent. */
+function overviewOpacity(view, measureKey) {
+    const opacity = view.measure === measureKey ? OVERVIEW_OPACITY : 0;
+
+    return ['interpolate', ['linear'], ['zoom'], OVERVIEW_FADE_FROM_ZOOM, opacity, OVERVIEW_FADE_TO_ZOOM, 0];
+}
+
+/** "Take the code of the unit and look up the colour of the class it belongs to." */
+function unitColor(measure) {
+    const classes = measure.classes.filter((unitClass) => unitClass.unitCodes.length > 0);
+
+    return [
+        'match',
+        ['get', 'code'],
+        ...classes.flatMap((unitClass) => [unitClass.unitCodes, unitClass.color]),
+        'rgba(0, 0, 0, 0)',
     ];
 }
 

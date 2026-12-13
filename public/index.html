@@ -51,11 +51,22 @@
         </aside>
 
         <details id="legend" class="legend" open hidden>
-            <summary>Druhy pozemků</summary>
-            <ul id="legend-list" class="legend__list"></ul>
-            <p id="zoom-hint" class="legend__hint" hidden>
-                Při tomto oddálení jsou vidět jen větší parcely. Všechny se zobrazí po přiblížení.
-            </p>
+            <summary id="legend-title">Druhy pozemků</summary>
+
+            <div id="legend-parcels">
+                <ul id="legend-list" class="legend__list"></ul>
+                <p id="zoom-hint" class="legend__hint" hidden>
+                    Při tomto oddálení jsou vidět jen větší parcely. Všechny se zobrazí po přiblížení.
+                </p>
+            </div>
+
+            <div id="legend-overview" hidden>
+                <div id="legend-measures" class="legend__measures" role="radiogroup" aria-label="Ukazatel"></div>
+                <ul id="legend-classes" class="legend__list"></ul>
+                <p class="legend__hint">
+                    Barva říká, jak si katastrální území stojí mezi ostatními. Po přiblížení ji vystřídají parcely.
+                </p>
+            </div>
         </details>
 
         <div id="message" class="message" role="status">Načítám mapu…</div>

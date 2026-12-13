@@ -39,6 +39,16 @@ export function formatHectares(squareMetres) {
 }
 
 /**
+ * @param {number} percent already in percent: 39.07, not 0.3907
+ * @param {number} [decimals]
+ */
+export function formatPercent(percent, decimals = 0) {
+    const options = {minimumFractionDigits: decimals, maximumFractionDigits: decimals};
+
+    return `${percent.toLocaleString('cs-CZ', options)} %`;
+}
+
+/**
  * Picks the form of a Czech noun that goes with a number: 1 parcela, 3 parcely, 5 parcel.
  *
  * @param {number} count
