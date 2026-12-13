@@ -89,10 +89,9 @@ final class DatabaseTest extends TestCase
             self::assertFileDoesNotExist($path, 'Creating the object alone must not touch the disk.');
 
             $database->pdo()->exec("INSERT INTO municipality (code, name) VALUES (1, 'A')");
-            $database->checkpoint();
-
             clearstatcache();
-            self::assertSame(filesize($path), $database->sizeInBytes(), 'after a checkpoint everything is in the main file');
+            self::assertSame(filesize($path), $database->sizeInBytes());
+            self::assertFileDoesNotExist($path . '-wal', 'The database must not run in WAL mode.');
             unset($database);
 
             // Opening an existing database runs the schema again; it must not fail or lose data.

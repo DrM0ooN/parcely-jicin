@@ -104,19 +104,8 @@ final class Database
     }
 
     /**
-     * Moves everything from the write-ahead log into the main database file.
-     *
-     * Without it a freshly imported database can sit mostly in the `-wal`
-     * file next to it, and the size of the main file says little.
-     */
-    public function checkpoint(): void
-    {
-        $this->pdo()->query('PRAGMA wal_checkpoint(TRUNCATE)')->closeCursor();
-    }
-
-    /**
      * Size of the database as SQLite itself counts it: pages times page size.
-     * After checkpoint() this equals the size of the database file.
+     * Outside a transaction this equals the size of the database file.
      */
     public function sizeInBytes(): int
     {
@@ -141,11 +130,13 @@ final class Database
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
 
-        // WAL lets the web server read while an import is writing.
-        // With WAL, synchronous=NORMAL is safe against corruption and much faster than FULL.
+        // The classic rollback journal, on purpose not WAL. PHP opens a new connection for every
+        // web request, and in WAL mode closing the last connection tidies up the -wal and -shm
+        // files: measured on Windows at 11 ms or more per request, against 0.06 ms here.
+        // The price: a web request that arrives while an import is committing waits for it.
+        // The mode is stored in the file, so setting it also converts a database created as WAL.
+        $pdo->exec('PRAGMA journal_mode = DELETE');
         // Foreign keys are off by default in SQLite and must be switched on per connection.
-        $pdo->exec('PRAGMA journal_mode = WAL');
-        $pdo->exec('PRAGMA synchronous = NORMAL');
         $pdo->exec('PRAGMA foreign_keys = ON');
         $pdo->exec(self::SCHEMA);
 

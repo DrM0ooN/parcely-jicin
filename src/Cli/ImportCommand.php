@@ -101,8 +101,6 @@ final class ImportCommand implements Command
             ));
         }
 
-        $this->database->checkpoint();
-
         $output->line();
         $output->line(sprintf(
             '%d unit(s) done, %d failed, %d parcels, %.1f s',
