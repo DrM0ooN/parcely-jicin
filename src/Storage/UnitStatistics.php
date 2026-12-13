@@ -48,13 +48,17 @@ final class UnitStatistics
             $pdo->prepare(
                 "INSERT INTO unit_land_type (unit_code, land_type, parcel_count, area_m2)
                  SELECT cadastral_unit_code, COALESCE(land_type, ''), COUNT(*), COALESCE(SUM(area_m2), 0)
-                   FROM parcel
+                   FROM parcel INDEXED BY parcel_by_unit_and_label
                   WHERE cadastral_unit_code = ?
                   GROUP BY land_type",
             )->execute([$unitCode]);
 
+            // Both queries name the index that leads to the parcels of one unit. Left to itself,
+            // SQLite answered the second one from the index on (land_type, area_m2), which is
+            // sorted the right way but covers the arable parcels of the whole district: computing
+            // all 240 units then took 67 s.
             $arableAreas = $pdo->prepare(
-                'SELECT area_m2 FROM parcel
+                'SELECT area_m2 FROM parcel INDEXED BY parcel_by_unit_and_label
                   WHERE cadastral_unit_code = ? AND land_type = ? AND area_m2 IS NOT NULL
                   ORDER BY area_m2',
             );
