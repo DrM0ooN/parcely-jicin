@@ -717,7 +717,7 @@ s více časem udělal jinak“.
 
 ### Jak jsem používal AI
 
-Úlohu jsem dělal s pomocí AI a říkám to otevřeně.
+Při práci na úloze jsem používal Claude.
 
 - **Plánování a rešerše** jsem dělal s Claudem v chatu: ověření zdrojů ČÚZK, srovnání možných
   postupů a sepsané zadání krok za krokem. Ve stejném chatu jsem nechával zkontrolovat každý
