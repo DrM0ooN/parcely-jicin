@@ -3,3 +3,5 @@
 *.jpg binary
 *.sqlite binary
 *.mvt binary
+# Third-party files stay byte for byte as published.
+public/vendor/** -text
