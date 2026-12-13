@@ -116,6 +116,9 @@ Po spuštění se mapa otevře nad vším, co je naimportované.
   katastrální území, obec, výměra, druh pozemku, způsob využití, budova, datum poslední změny
   a odkaz do Nahlížení do KN. Panel zavře křížek, klávesa Esc nebo kliknutí mimo parcely.
 - Poloha mapy je v adrese (`#přiblížení/šířka/délka`), takže pohled jde obnovit nebo poslat dál.
+- **Filtr** vlevo nahoře: posuvník „Minimální výměra“ a zaškrtávátko pro každý druh pozemku. Mapa
+  ihned skryje parcely, které nevyhovují, a filtr pod ovladači napíše, kolik parcel v celém okrese
+  mu odpovídá a kolik hektarů mají dohromady. Nastavený filtr je taky v adrese stránky.
 
 Mapa potřebuje prohlížeč s WebGL 2. Podkladová mapa OpenStreetMap se stahuje z internetu; parcely,
 dlaždice i knihovna, která mapu kreslí, jsou místní a fungují i bez připojení.
@@ -139,6 +142,7 @@ ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
 |---|---|
 | `GET /api/parcels/{id}` | detail parcely: parcelní číslo, výměra, katastrální území, obec, druh pozemku a způsob využití (kód i český název), jestli na ní stojí budova, datum poslední změny, definiční bod, ohraničující obdélník, geometrie jako GeoJSON a odkaz do Nahlížení do KN |
 | `GET /api/parcels?unit=659541&number=1854` | nejvýš 10 parcel daného katastrálního území, jejichž číslo začíná zadaným textem |
+| `GET /api/parcels/summary?minArea=5000&landTypes=ArableGround,Forest` | počet parcel a jejich výměra dohromady pro filtr mapy; oba parametry jsou nepovinné (bez `minArea` žádná nejmenší výměra, bez `landTypes` všechny druhy pozemků) |
 | `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah a bod, kam mapa píše název |
 | `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat, přiblížení, pro která existují dlaždice a od kterého jsou v nich všechny parcely, a legenda druhů pozemků s barvami |
 | `GET /api/health` | jestli backend běží a jestli jsou naimportovaná data |
@@ -158,7 +162,7 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 ```
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
 public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
-public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, api.js, format.js
+public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js
 public/vendor/     MapLibre GL JS, knihovna, která mapu kreslí
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
 src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList), bod pro název území (LabelPoint)
@@ -333,10 +337,10 @@ a vývojové sestavení jsem vynechal, mají dohromady 21 MB; ze dvou souborů k
 odstranil řádek, který na zdrojovou mapu odkazuje. Jinak jsou soubory beze změny.
 
 **JavaScript bez sestavovacího kroku.**
-Stránka má šest malých modulů, které si prohlížeč načte sám (`<script type="module">`): `app.js`
-stránku spustí, `map.js` popisuje, co a jak se kreslí, `panel.js` a `legend.js` jsou panel
-a legenda, `api.js` mluví s PHP, `format.js` formátuje čísla a data česky. Žádný npm, žádný
-bundler; dohromady i s HTML a CSS je to 23 kB.
+Stránka je složená z malých modulů, které si prohlížeč načte sám (`<script type="module">`):
+`app.js` stránku spustí, `map.js` popisuje, co a jak se kreslí, `panel.js`, `legend.js`
+a `filter.js` jsou panel, legenda a filtr, `api.js` mluví s PHP, `format.js` formátuje čísla
+a data česky. Žádný npm, žádný bundler.
 
 **Zvýraznění parcely nepřekresluje dlaždice.**
 MapLibre umí k prvku mapy podle jeho identifikátoru připsat poznámku („feature state“) a vrstva
@@ -362,6 +366,26 @@ s černým obrysem, protože žlutou žádný druh pozemku nepoužívá.
 **Mapa se ptá jen na dlaždice naimportovaného území.**
 Zdroj dlaždic má nastavený rozsah dat z `/api/meta`. Za jeho hranicí se prohlížeč na nic neptá
 a vestavěný server PHP, který vyřizuje jeden požadavek po druhém, nedělá zbytečnou práci.
+
+**Filtr počítá prohlížeč, součet za okres PHP.**
+Každá parcela má v dlaždici výměru a druh pozemku. Filtr (nejmenší výměra a druhy pozemků) proto
+mapa uplatní sama na dlaždicích, které už má: nic se nestahuje znovu a obraz se změní hned. Mapa
+ale drží jen dlaždice právě zobrazeného výřezu, takže na otázku „kolik parcel v celém okrese
+tomu odpovídá“ odpovědět neumí. Tu pokládá PHP adrese `/api/parcels/summary`.
+
+Dotaz v PHP je jeden a pevný: počty a výměry po druzích pozemků pro danou nejmenší výměru.
+Vybrané druhy sečte až PHP, takže se SQL nikdy neskládá z toho, co přišlo v požadavku. Potřebuje
+index nad dvojicí (druh pozemku, výměra): bez něj musel číst řádky parcel i s geometrií.
+
+Vestavěný server PHP vyřizuje jeden požadavek po druhém. Stránka se proto na součet zeptá až ve
+chvíli, kdy se ovladače 250 ms nepohnuly, novější změna starší dotaz zruší a při zavřeném
+filtru se neptá vůbec. Posuvník má devět pevných zastávek (bez omezení, 500 m², 1 000 m²,
+2 500 m², 5 000 m², 1 ha, 2 ha, 5 ha, 10 ha); plynulá stupnice by při výměrách od pár metrů po
+desítky hektarů byla na většině své délky k ničemu.
+
+Filtr je i v adrese stránky (`?minArea=5000&landTypes=ArableGround,Forest`), vedle polohy mapy,
+kterou si za `#` spravuje MapLibre. Při oddálení se filtr skládá s pravidlem dlaždic: parcely,
+které v dlaždici nejsou, nezobrazí žádný filtr.
 
 ### Co mě překvapilo
 
@@ -676,3 +700,26 @@ a 42,5 ms, každý jednou. Dlouhou úlohu prohlížeč nenahlásil žádnou.
 
 `/api/units` a `/api/meta` s velikostí okresu zpomalily víc, než jsem čekal; proč, je
 v „Co mě překvapilo“.
+
+### Co jsem naměřil: rozšíření
+
+Měřeno 13. 12. 2026 nad celým okresem. Samotné vyřízení požadavku (statický soubor) trvalo při
+těchto měřeních 0,9 ms.
+
+**Filtr.**
+
+| Co | Hodnota |
+|---|---|
+| Dotaz pro součet bez indexu (čte řádky parcel) | 90 až 163 ms |
+| Tentýž dotaz z indexu (druh pozemku, výměra) | 10 až 21 ms |
+| Index s opačným pořadím sloupců (výměra, druh pozemku) | 0,3 ms pro 10 ha, ale 77 ms bez omezení |
+| Velikost indexu, velikost databáze s ním | 6,1 MiB, 167,5 MiB |
+| Vytvoření indexu v hotové databázi (jednou, při prvním otevření) | 0,4 s |
+| `/api/parcels/summary` přes server, šest různých filtrů po 50 dotazech | medián 15 až 25 ms |
+| Od pohybu posuvníku po překreslený obraz: celý okres | 51 až 100 ms |
+| Totéž na přiblížení 12 / 14 / 16 | 79 až 300 ms / 25 až 164 ms / 11 až 47 ms |
+| Přejetí všech devíti zastávek, jedna na snímek | 1 dotaz na součet, žádná dlaždice znovu |
+
+Medián snímku při změnách filtru zůstal 6,1 ms a prohlížeč nenahlásil žádnou dlouhou úlohu.
+Jednou jsem naměřil jediný snímek dlouhý 164 ms (přiblížení 16, první změna); zopakovat se mi
+ho nepodařilo.
