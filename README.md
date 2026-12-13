@@ -3,8 +3,8 @@
 Webová mapa parcel okresu Jičín nad otevřenými daty ČÚZK. Po kliknutí na parcelu se zobrazí
 informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
-> **Stav:** rozpracováno. Hotová je kostra aplikace, kontrola prostředí a import dat z ČÚZK
-> do databáze; API, dlaždice a mapa přibývají postupně (viz historie commitů).
+> **Stav:** rozpracováno. Hotová je kostra aplikace, kontrola prostředí, import dat z ČÚZK
+> do databáze a JSON API; dlaždice a mapa přibývají postupně (viz historie commitů).
 
 ## Požadavky
 
@@ -74,18 +74,37 @@ php -S localhost:8080 -t public public/index.php
 
 Aplikace pak běží na <http://localhost:8080>.
 
+## API
+
+Všechny odpovědi jsou JSON v UTF-8. Souřadnice jsou vždy v pořadí `[zeměpisná délka, šířka]`,
+ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
+
+| Adresa | Co vrací |
+|---|---|
+| `GET /api/parcels/{id}` | detail parcely: parcelní číslo, výměra, katastrální území, obec, druh pozemku a způsob využití (kód i český název), jestli na ní stojí budova, datum poslední změny, definiční bod, ohraničující obdélník, geometrie jako GeoJSON a odkaz do Nahlížení do KN |
+| `GET /api/parcels?unit=659541&number=1854` | nejvýš 10 parcel daného katastrálního území, jejichž číslo začíná zadaným textem |
+| `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah |
+| `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat a legenda druhů pozemků s barvami |
+| `GET /api/health` | jestli backend běží a jestli jsou naimportovaná data |
+
+Chyby mají tvar `{"error": "…"}`: neznámá parcela vrací 404, špatně zadaný parametr 400.
+Dokud nejsou naimportovaná žádná data, API odpovídá prázdnými seznamy a nulovými počty.
+
+Vyzkoušet jde přímo v prohlížeči, například <http://localhost:8080/api/parcels/99632534010>.
+
 ## Struktura projektu
 
 ```
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
 public/            webový kořen: front controller (index.php) a statické soubory
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
+src/Api/           JSON API (ParcelApi) a číselníky s českými názvy (CodeList)
 src/Cli/           příkazy pro bin/console (doctor, import)
 src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty
 src/Environment/   kontrola a oprava nastavení PHP
 src/Http/          Request, Response, Router a registrace rout (App)
 src/Import/        stažení souborů ČÚZK (HttpDownloader), čtení XML (CpxReader), import území (ParcelImporter)
-src/Storage/       SQLite: připojení a schéma (Database), zápis parcel (ParcelRepository)
+src/Storage/       SQLite: připojení a schéma (Database), zápis a čtení parcel (ParcelRepository)
 src/Config.php     cesty k datům na jednom místě
 src/autoload.php   načítání tříd (Composer, nebo vlastní PSR-4 loader)
 tests/             testy (PHPUnit)
@@ -150,6 +169,32 @@ Ke každému staženému souboru si uložím hlavičky `ETag` a `Last-Modified` 
 Když se soubor nezměnil, server odpoví jen „304 Not Modified“ a nic se nepřenáší. Soubory se
 stahují jeden po druhém s krátkou pauzou, ať server ČÚZK zbytečně nezatěžuju.
 
+**API je tenká vrstva: repozitář vrací řádky z databáze, `ParcelApi` z nich skládá JSON.**
+Kontrola vstupů a podoba odpovědi jsou na jednom místě, SQL na druhém. Všechny dotazy mají
+parametry předané zvlášť, žádný se neskládá z textu od uživatele. Testy volají API stejnou cestou
+jako prohlížeč (`App::handle()`), jen nad databází v paměti.
+
+**Rollback žurnál místo režimu WAL.**
+Původně jsem v SQLite zapnul režim WAL, aby web mohl číst i během importu. Měření mě opravilo:
+detail parcely trval 20 ms, ačkoli samotný dotaz zabere 0,2 ms. Zbytek spolklo zavření spojení,
+protože PHP otevírá pro každý požadavek nové a WAL při zavření posledního spojení uklízí své
+pomocné soubory. S klasickým žurnálem trvá zavření 0,06 ms. Cena je, že požadavek, který přijde
+během zápisu importu, na něj chvíli počká, a import je o něco pomalejší. Import pouštím ručně
+a zřídka, kdežto rychlost webu je hlavní požadavek zadání.
+
+**Před prvním importem web žádnou databázi nevytváří.**
+Když soubor s databází neexistuje, aplikace si místo něj otevře prázdnou databázi v paměti.
+Všechny adresy API pak samy od sebe odpoví „žádná data“ a v kódu kvůli tomu není jediná výjimka.
+
+**Verze dat je čas posledního importu.**
+Import u každého území, které změní, zapíše čas. Nejnovější z nich (jen číslice, například
+`20261213135629`) vrací `/api/meta` jako verzi dat. Mapa ji později přidá do adres dlaždic, takže
+prohlížeč po novém importu nepoužije staré dlaždice z mezipaměti.
+
+**Barvy druhů pozemků jsou v číselníku, ne v JavaScriptu.**
+Soubor `resources/land-types.csv` má vedle českého názvu i barvu. Legenda i mapa si je vezmou
+z `/api/meta`, takže jsou určené na jediném místě.
+
 ### Co mě překvapilo
 
 - Soubor CPX pro jediné katastrální území Jičín má 7,5 MB v ZIPu, ale 239 MB po rozbalení.
@@ -173,19 +218,30 @@ stahují jeden po druhém s krátkou pauzou, ať server ČÚZK zbytečně nezat�
   přepnuté na „jen sbírat“. Přišel jsem na to až testem s useknutým souborem.
 - PHPUnit vyžaduje rozšíření `mbstring`, které na čerstvé instalaci PHP ve Windows není zapnuté.
   Aplikace sama ho nepotřebuje. `doctor` ho proto vede jako nepovinné.
+- Režim WAL v SQLite stál každý webový požadavek nejméně 11 ms navíc, a to při zavírání spojení,
+  kde bych zdržení nehledal. Přišel jsem na to jen proto, že jsem dobu odpovědi změřil a porovnal
+  s adresou, která na databázi nesahá.
+- Prostorový index R\*Tree ukládá čísla s menší přesností, takže ohraničující obdélník parcely
+  z něj vycházel jako `15.378210067749023`. V API ho zaokrouhluji na sedm desetinných míst,
+  stejně jako jsou zdrojová data.
+- Vestavěný server PHP spuštěný jako `localhost:8080` u mě poslouchal jen na IPv6. Adresa
+  `http://localhost:8080` funguje, `http://127.0.0.1:8080` neodpovídala.
+- Odkaz do Nahlížení do KN nejde ověřit skriptem: server spojení od programu bez prohlížeče
+  ukončí. Musí se vyzkoušet ručně v prohlížeči.
 
 ### Co jsem naměřil: import
 
 Měřeno 13. 12. 2026 na vývojovém počítači (Windows 11, PHP 8.4.28), výchozí čtyři katastrální území.
+Časy jsou po přechodu z režimu WAL na rollback žurnál; s WAL trval import ze souborů na disku 5,0 s.
 
 | Co | Hodnota |
 |---|---|
 | Parcel celkem | 17 577 (Jičín 12 307, Robousy 2 451, Holín 1 798, Valdice 1 021) |
 | Stažená data (4 soubory ZIP) | 10,2 MB |
-| První import z prázdné složky `var/`, včetně stahování | 7,3 s |
-| Z toho Jičín (stažení i import) | 4,5 s |
-| Import Jičína ze souboru, který už je na disku | 3,1 s |
-| Import všech čtyř území ze souborů na disku | 5,0 s |
+| První import z prázdné složky `var/`, včetně stahování | 7,4 s |
+| Z toho Jičín (stažení i import) | 4,4 s |
+| Import Jičína ze souboru, který už je na disku | 3,4 s |
+| Import všech čtyř území ze souborů na disku | 5,8 s |
 | Druhé spuštění, nic se nezměnilo | 0,9 s |
 | Nejvyšší spotřeba paměti | 4,0 MiB (limit PHP je 128 MiB) |
 | Velikost databáze | 10,5 MiB |
@@ -194,3 +250,19 @@ Počet parcel Jičína v databázi (12 307) jsem ověřil proti staženému soub
 jsem v něm spočítal značky `CadastralParcel` a vyšlo stejné číslo. Že výchozí čtyři území opravdu
 sousedí, jsem ověřil na jejich hranicích: Holín, Valdice i Robousy mají s Jičínem společné
 hraniční body.
+
+### Co jsem naměřil: API
+
+Měřeno 13. 12. 2026 na stejném počítači programem `curl` proti vestavěnému serveru PHP, nad
+výchozími čtyřmi katastrálními územími. Čas je celý požadavek včetně navázání spojení.
+
+| Co | Medián | 95 % požadavků do | Nejdéle |
+|---|---|---|---|
+| Detail parcely, 200 náhodných parcel | 6,7 ms | 22,5 ms | 31,4 ms |
+| Hledání podle čísla, 10 různých dotazů | 9,7 ms | 16,8 ms | 20,6 ms |
+| `/api/meta`, 10× | 7,4 ms | 14,6 ms | 19,3 ms |
+| `/api/units`, 10× | 7,1 ms | 7,5 ms | 17,3 ms |
+| `/api/health` (bez databáze), 10× | 6,8 ms | 18,0 ms | 24,2 ms |
+
+Detail parcely je tedy stejně rychlý jako adresa, která na databázi vůbec nesahá: většinu času
+tvoří samotné vyřízení požadavku serverem. Před přechodem z režimu WAL byl medián detailu 20,5 ms.
