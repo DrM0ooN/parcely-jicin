@@ -17,19 +17,14 @@ use Throwable;
 final class App
 {
     private readonly Router $router;
-    private readonly Database $database;
 
     /**
      * @param Database|null $database the database to read from; tests pass an in-memory one
      */
-    public function __construct(private readonly Config $config, ?Database $database = null)
-    {
-        // Before the first import there is no database file, and a web request must not create one.
-        // An empty throw-away database stands in for it: every endpoint then answers "no data"
-        // by itself, with no special case anywhere.
-        $this->database = $database ?? new Database(
-            is_file($config->databasePath()) ? $config->databasePath() : Database::IN_MEMORY,
-        );
+    public function __construct(
+        private readonly Config $config,
+        private readonly ?Database $database = null,
+    ) {
         $this->router = new Router();
         $this->registerRoutes();
     }
@@ -60,16 +55,35 @@ final class App
             'dataImported' => is_file($this->config->databasePath()),
         ]));
 
-        // Creating these objects is cheap: neither the database nor the CSV files are opened until used.
-        $api = new ParcelApi(
-            new ParcelRepository($this->database),
+        // A route builds the objects it needs only when it is called. Without an opcode cache PHP
+        // compiles every class file it loads on every request, so a request should load only its own.
+        $this->router->get(
+            '/api/parcels/{id}',
+            fn (Request $request, array $params): Response => $this->parcelApi()->parcel($request, $params),
+        );
+        $this->router->get('/api/parcels', fn (Request $request): Response => $this->parcelApi()->search($request));
+        $this->router->get('/api/units', fn (): Response => $this->parcelApi()->units());
+        $this->router->get('/api/meta', fn (): Response => $this->parcelApi()->meta());
+    }
+
+    private function parcelApi(): ParcelApi
+    {
+        return new ParcelApi(
+            $this->parcels(),
             new CodeList($this->config->resourcesDir() . '/land-types.csv'),
             new CodeList($this->config->resourcesDir() . '/land-uses.csv'),
         );
+    }
 
-        $this->router->get('/api/parcels/{id}', $api->parcel(...));
-        $this->router->get('/api/parcels', $api->search(...));
-        $this->router->get('/api/units', $api->units(...));
-        $this->router->get('/api/meta', $api->meta(...));
+    private function parcels(): ParcelRepository
+    {
+        // Before the first import there is no database file, and a web request must not create one.
+        // An empty throw-away database stands in for it: every endpoint then answers "no data"
+        // by itself, with no special case anywhere.
+        $database = $this->database ?? new Database(
+            is_file($this->config->databasePath()) ? $this->config->databasePath() : Database::IN_MEMORY,
+        );
+
+        return new ParcelRepository($database);
     }
 }
