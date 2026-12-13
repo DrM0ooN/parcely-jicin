@@ -44,6 +44,10 @@ const PARCEL_FLIGHT_MS = 700;
 const PARCEL_FLIGHT_MARGIN_PX = 40;
 
 const SELECTED_COLOR = '#ffe600';
+
+// While a parcel is selected, the fill of the parcels keeps this much of its usual opacity,
+// so that the selected one stands out.
+const PARCELS_BESIDE_SELECTED = 0.55;
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
 // How long a highlight takes to appear and to go away.
@@ -56,7 +60,6 @@ const HIGHLIGHT_FADE_MS = 150;
 // is the same for the unit that lies around the parcel under the mouse.
 const hoverLevel = ['number', ['feature-state', 'hover'], 0];
 const aroundLevel = ['number', ['feature-state', 'around'], 0];
-const isSelected = ['boolean', ['feature-state', 'selected'], false];
 
 /**
  * @param {HTMLElement} container
@@ -74,7 +77,7 @@ const isSelected = ['boolean', ['feature-state', 'selected'], false];
  */
 export function createMap(container, meta, units, overview, handlers) {
     // What is shown right now. The functions further down turn it into paint properties.
-    const view = {base: DEFAULT_BASE, overview: overview.visible, measure: overview.measure};
+    const view = {base: DEFAULT_BASE, overview: overview.visible, measure: overview.measure, selected: false};
     const unitsByCode = new Map(units.map((unit) => [unit.code, unit]));
 
     const map = new maplibregl.Map({
@@ -100,7 +103,6 @@ export function createMap(container, meta, units, overview, handlers) {
 
     let hoveredParcelId = null;
     let hoveredUnitCode = null;
-    let selectedId = null;
     let overviewLeads = null;
 
     function setState(sourceLayer, id, state) {
@@ -223,7 +225,7 @@ export function createMap(container, meta, units, overview, handlers) {
     handlers.onZoom(map.getZoom());
     announceWhoLeads();
 
-    /** Makes the layers follow `view` after the base layer, the overview or the measure changed. */
+    /** Makes the layers follow `view` after the base layer, the overview, the measure or the selection changed. */
     function repaint() {
         styleLoaded.then(() => {
             map.setLayoutProperty('osm', 'visibility', visibility(view.base === 'map'));
@@ -233,6 +235,8 @@ export function createMap(container, meta, units, overview, handlers) {
             map.setLayerZoomRange('parcel-hover-tint', parcelsFromZoom(view), 24);
             map.setPaintProperty('parcel-outline', 'line-color', parcelOutlineColor(view.base));
             map.setPaintProperty('parcel-hover', 'line-color', highlightColor(view.base));
+            map.setPaintProperty('selected-fill', 'fill-opacity', selectedFillOpacity(view.base));
+            map.setPaintProperty('selected-outline', 'line-color', selectedOutlineColor(view.base));
             map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(view.base));
             map.setPaintProperty('unit-emphasis', 'line-color', highlightColor(view.base));
 
@@ -326,19 +330,29 @@ export function createMap(container, meta, units, overview, handlers) {
             }
         },
 
-        /** Marks one parcel as the selected one; null selects nothing. */
-        select(id) {
-            setState(PARCELS, selectedId, {selected: false});
-            setState(PARCELS, id, {selected: true});
-            selectedId = id;
+        /**
+         * Shows one parcel as the selected one and makes the other parcels paler; null selects
+         * nothing and brings them back.
+         *
+         * The selected parcel is drawn from its exact shape, on layers of its own above the
+         * rest. The fill of the other parcels then does not depend on any single parcel, which
+         * is what lets MapLibre animate the change of its opacity.
+         *
+         * @param {object|null} geometry the GeoJSON geometry from GET /api/parcels/{id}
+         */
+        select(geometry) {
+            view.selected = geometry !== null;
+            styleLoaded.then(() => map.getSource('selected-parcel').setData(selectedParcel(geometry)));
+            repaint();
         },
     };
 }
 
 /**
  * The picture, bottom layer first: the base (the OpenStreetMap street map or the aerial photo of
- * CUZK, one of them visible), parcels coloured by land type, parcel outlines, the district
- * overview (cadastral units shaded by a measure), outlines of the units and their names.
+ * CUZK, one of them visible), parcels coloured by land type, parcel outlines, the highlight of
+ * the parcel under the mouse, the selected parcel, the district overview (cadastral units shaded
+ * by a measure), outlines of the units and their names.
  */
 function mapStyle(meta, units, measures, view) {
     return {
@@ -378,6 +392,10 @@ function mapStyle(meta, units, measures, view) {
                 type: 'geojson',
                 data: unitNames(units),
             },
+            'selected-parcel': {
+                type: 'geojson',
+                data: selectedParcel(null),
+            },
         },
         layers: [
             {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: visibility(view.base === 'map')}},
@@ -395,8 +413,9 @@ function mapStyle(meta, units, measures, view) {
                 'source-layer': PARCELS,
                 minzoom: parcelsFromZoom(view),
                 paint: {
-                    'fill-color': ['case', isSelected, SELECTED_COLOR, landTypeColor(meta.landTypes)],
+                    'fill-color': landTypeColor(meta.landTypes),
                     'fill-opacity': parcelFillOpacity(view),
+                    'fill-opacity-transition': {duration: HIGHLIGHT_FADE_MS},
                 },
             },
             {
@@ -407,11 +426,7 @@ function mapStyle(meta, units, measures, view) {
                 minzoom: OUTLINES_FROM_ZOOM,
                 paint: {
                     'line-color': parcelOutlineColor(view.base),
-                    'line-width': [
-                        'interpolate', ['linear'], ['zoom'],
-                        OUTLINES_FROM_ZOOM, ['case', isSelected, 2.5, 0.3],
-                        18, ['case', isSelected, 4, 1.2],
-                    ],
+                    'line-width': ['interpolate', ['linear'], ['zoom'], OUTLINES_FROM_ZOOM, 0.3, 18, 1.2],
                 },
             },
             // The parcel under the mouse: a light tint and, from the zoom where parcels have
@@ -441,6 +456,26 @@ function mapStyle(meta, units, measures, view) {
                     'line-color': highlightColor(view.base),
                     'line-width': 2.5,
                     'line-opacity': hoverLevel,
+                },
+            },
+            // The selected parcel, from the shape the API returned for it; see select().
+            {
+                id: 'selected-fill',
+                type: 'fill',
+                source: 'selected-parcel',
+                paint: {
+                    'fill-color': SELECTED_COLOR,
+                    'fill-opacity': selectedFillOpacity(view.base),
+                },
+            },
+            {
+                id: 'selected-outline',
+                type: 'line',
+                source: 'selected-parcel',
+                layout: {'line-join': 'round'},
+                paint: {
+                    'line-color': selectedOutlineColor(view.base),
+                    'line-width': ['interpolate', ['linear'], ['zoom'], OUTLINES_FROM_ZOOM, 2.5, 18, 4],
                 },
             },
             // One layer per measure, of which one is opaque at a time; see setMeasure().
@@ -535,17 +570,31 @@ function visibility(visible) {
  * With the district overview on, the parcels start invisible and reach their usual opacity
  * over the zooms in which the overview fades out. MapLibre allows the zoom only as the input
  * of the outermost "interpolate", so the fade is one more stop of the same expression.
+ *
+ * While a parcel is selected, all of them are paler. The expression depends on the zoom alone,
+ * not on any one parcel, so MapLibre can animate a change of it.
  */
 function parcelFillOpacity(view) {
-    const [far, near, farMarked, nearMarked] =
-        view.base === 'aerial' ? [0.35, 0.15, 0.6, 0.45] : [0.7, 0.5, 0.9, 0.75];
+    const paler = view.selected ? PARCELS_BESIDE_SELECTED : 1;
+    const [far, near] = view.base === 'aerial' ? [0.35, 0.15] : [0.7, 0.5];
 
     return [
         'interpolate', ['linear'], ['zoom'],
         ...(view.overview ? [OVERVIEW_FADE_FROM_ZOOM, 0] : []),
-        12, ['case', isSelected, farMarked, far],
-        17, ['case', isSelected, nearMarked, near],
+        12, far * paler,
+        17, near * paler,
     ];
+}
+
+/** The selected parcel is yellow; on the photo lighter, so that what stands on it can still be seen. */
+function selectedFillOpacity(base) {
+    const [far, near] = base === 'aerial' ? [0.6, 0.45] : [0.9, 0.75];
+
+    return ['interpolate', ['linear'], ['zoom'], 12, far, 17, near];
+}
+
+function selectedOutlineColor(base) {
+    return base === 'aerial' ? SELECTED_COLOR : '#000000';
 }
 
 /** Under the overview the parcels are not drawn at all: an invisible parcel still costs time. */
@@ -578,9 +627,7 @@ function unitColor(measure) {
 
 /** Dark lines get lost on a photo of fields and roofs, so there the outlines are light. */
 function parcelOutlineColor(base) {
-    return base === 'aerial'
-        ? ['case', isSelected, SELECTED_COLOR, 'rgba(255, 255, 255, 0.85)']
-        : ['case', isSelected, '#000000', 'rgba(40, 40, 40, 0.6)'];
+    return base === 'aerial' ? 'rgba(255, 255, 255, 0.85)' : 'rgba(40, 40, 40, 0.6)';
 }
 
 /** The outline of whatever the mouse is over: dark on the street map, white on the photo. */
@@ -600,6 +647,14 @@ function landTypeColor(landTypes) {
         ...landTypes.flatMap((landType) => [landType.code, landType.color]),
         UNKNOWN_LAND_TYPE_COLOR,
     ];
+}
+
+/** What the source of the selected parcel holds: one shape, or nothing. */
+function selectedParcel(geometry) {
+    return {
+        type: 'FeatureCollection',
+        features: geometry === null ? [] : [{type: 'Feature', geometry, properties: {}}],
+    };
 }
 
 /** One point per cadastral unit, where its name is written. */

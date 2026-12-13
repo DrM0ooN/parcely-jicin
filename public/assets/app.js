@@ -111,9 +111,9 @@ async function start() {
     async function selectParcel(id) {
         pending?.abort();
         pending = null;
-        map.select(id);
 
         if (id === null) {
+            map.select(null);
             panel.close();
 
             return;
@@ -127,9 +127,11 @@ async function start() {
             const parcel = await getJson(`/api/parcels/${id}`, request.signal);
 
             panel.showParcel(parcel);
+            map.select(parcel.geometry);
             map.flyToParcel(parcel.boundingBox, panel.coveredWidth());
         } catch (error) {
             if (!request.signal.aborted) {
+                map.select(null);
                 panel.showError();
             }
         }
