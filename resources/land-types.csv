@@ -1,0 +1,11 @@
+code,label_cs,iskn_code
+ArableGround,Orná půda,2
+Hopgarden,Chmelnice,3
+Vineyard,Vinice,4
+Garden,Zahrada,5
+Orchard,Ovocný sad,6
+Grassland,Trvalý travní porost,7
+Forest,Lesní pozemek,10
+WaterArea,Vodní plocha,11
+BuiltUpArea,Zastavěná plocha a nádvoří,13
+OtherArea,Ostatní plocha,14

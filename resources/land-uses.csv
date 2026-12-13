@@ -1,0 +1,30 @@
+code,label_cs,iskn_code
+Greenhouse,"Skleník, pařeniště",1
+ForestTreeNursery,Školka,2
+TreePlantation,Plantáž dřevin,3
+NonProductionForest,Les jiný než hospodářský,4
+ForestedAreaWithBuilding,"Lesní pozemek, na kterém je budova",5
+Pond,Rybník,6
+NaturalWatercourse,Koryto vodního toku přirozené nebo upravené,7
+ArtificialWatercourse,Koryto vodního toku umělé,8
+NaturalWaterTank,Vodní nádrž přírodní,9
+ArtificialWaterTank,Vodní nádrž umělá,10
+WaterloggedArea,Zamokřená plocha,11
+SharedYard,Společný dvůr,12
+Ruins,Zbořeniště,13
+Railway,Dráha,14
+Highway,Dálnice,15
+Road,Silnice,16
+OtherRoads,Ostatní komunikace,17
+OtherTrafficAreas,Ostatní dopravní plocha,18
+Greenery,Zeleň,19
+RecreationArea,Sportoviště a rekreační plocha,20
+Cemetery,"Hřbitov, urnový háj",21
+CulturalArea,Kulturní a osvětová plocha,22
+HandlingArea,Manipulační plocha,23
+MiningArea,Dobývací prostor,24
+Dump,Skládka,25
+OtherArea,Jiná plocha,26
+InfertileLand,Neplodná půda,27
+WaterSurfaceWithBuilding,"Vodní plocha, na které je budova",28
+PhotovoltaicPowerPlant,Fotovoltaická elektrárna,29
