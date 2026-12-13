@@ -24,6 +24,15 @@ final class ParcelApi
      */
     private const MAX_ID_DIGITS = 18;
 
+    /** Codes of cadastral units have six digits; a little slack costs nothing. */
+    private const MAX_UNIT_CODE_DIGITS = 9;
+
+    /** The longest parcel number in the data is far shorter; the cap only stops absurd input. */
+    private const MAX_NUMBER_LENGTH = 32;
+
+    /** The search feeds a suggestion list, which is useless when long. */
+    private const SEARCH_LIMIT = 10;
+
     /** The page of the official cadastre viewer for a parcel; it is where owners are listed. */
     private const CADASTRE_URL = 'https://nahlizenidokn.cuzk.gov.cz/ZobrazObjekt.aspx?typ=parcela&id=%d';
 
@@ -67,6 +76,39 @@ final class ParcelApi
             'boundingBox' => $this->boundingBox($row),
             'geometry' => json_decode($row['geometry'], true, flags: JSON_THROW_ON_ERROR),
             'cadastreUrl' => sprintf(self::CADASTRE_URL, $row['id']),
+        ]);
+    }
+
+    /**
+     * GET /api/parcels?unit=<code>&number=<text> - parcels of a cadastral
+     * unit whose number starts with the text, for "find parcel 1854/36 in Jicin".
+     */
+    public function search(Request $request): Response
+    {
+        $unit = $request->query('unit', '');
+        $number = trim($request->query('number', ''));
+
+        if (!$this->isNumber($unit, self::MAX_UNIT_CODE_DIGITS)) {
+            return Response::error(400, 'The parameter "unit" must be the numeric code of a cadastral unit.');
+        }
+
+        if ($number === '' || strlen($number) > self::MAX_NUMBER_LENGTH) {
+            return Response::error(400, sprintf(
+                'The parameter "number" must be the start of a parcel number, 1 to %d characters long.',
+                self::MAX_NUMBER_LENGTH,
+            ));
+        }
+
+        $rows = $this->parcels->searchParcels((int) $unit, $number, self::SEARCH_LIMIT);
+
+        return Response::json([
+            'parcels' => array_map(fn (array $row): array => [
+                'id' => $row['id'],
+                'label' => $row['label'],
+                'cadastralUnit' => ['code' => $row['cadastral_unit_code'], 'name' => $row['cadastral_unit_name']],
+                'referencePoint' => $this->referencePoint($row),
+                'boundingBox' => $this->boundingBox($row),
+            ], $rows),
         ]);
     }
 

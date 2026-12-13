@@ -109,8 +109,88 @@ final class ParcelApiTest extends TestCase
         }
     }
 
+    public function testSearchFindsParcelsByTheStartOfTheirNumber(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, label: '1854/36'),
+            $this->parcel(2, label: '1854'),
+            $this->parcel(3, label: '2388'),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $this->parcel(10, unit: self::HOLIN, label: '1854'),
+        ], null);
+
+        $response = $this->get('/api/parcels', ['unit' => (string) self::JICIN, 'number' => ' 1854 ']);
+
+        self::assertSame(200, $response->status);
+        self::assertSame(
+            [
+                'parcels' => [
+                    [
+                        'id' => 2,
+                        'label' => '1854',
+                        'cadastralUnit' => ['code' => self::JICIN, 'name' => 'Jičín'],
+                        'referencePoint' => null,
+                        'boundingBox' => [15.25, 50.5, 15.5, 50.75],
+                    ],
+                    [
+                        'id' => 1,
+                        'label' => '1854/36',
+                        'cadastralUnit' => ['code' => self::JICIN, 'name' => 'Jičín'],
+                        'referencePoint' => null,
+                        'boundingBox' => [15.25, 50.5, 15.5, 50.75],
+                    ],
+                ],
+            ],
+            $this->decode($response),
+        );
+    }
+
+    public function testSearchReturnsAtMostTenParcels(): void
+    {
+        $parcels = [];
+
+        for ($id = 1; $id <= 12; $id++) {
+            $parcels[] = $this->parcel($id, label: '7' . $id);
+        }
+
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), $parcels, null);
+
+        $found = $this->decode($this->get('/api/parcels', ['unit' => (string) self::JICIN, 'number' => '7']));
+
+        self::assertCount(10, $found['parcels']);
+    }
+
+    public function testSearchInAUnitThatIsNotImportedFindsNothing(): void
+    {
+        $response = $this->get('/api/parcels', ['unit' => '123456', 'number' => '1']);
+
+        self::assertSame(200, $response->status);
+        self::assertSame(['parcels' => []], $this->decode($response));
+    }
+
+    public function testSearchRefusesMissingOrMalformedParameters(): void
+    {
+        $badQueries = [
+            'nothing at all' => [],
+            'no number' => ['unit' => '659541'],
+            'no unit' => ['number' => '12'],
+            'unit is not a number' => ['unit' => 'Jicin', 'number' => '12'],
+            'empty number' => ['unit' => '659541', 'number' => '  '],
+            'number too long' => ['unit' => '659541', 'number' => str_repeat('1', 33)],
+            'number is a list' => ['unit' => '659541', 'number' => ['12']],
+        ];
+
+        foreach ($badQueries as $case => $query) {
+            $response = $this->get('/api/parcels', $query);
+
+            self::assertSame(400, $response->status, $case);
+            self::assertArrayHasKey('error', $this->decode($response), $case);
+        }
+    }
+
     /**
-     * @param array<string, string> $query
+     * @param array<string, mixed> $query
      */
     private function get(string $path, array $query = []): Response
     {
