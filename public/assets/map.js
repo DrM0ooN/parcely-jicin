@@ -250,7 +250,13 @@ function mapStyle(meta, units) {
                     // The style has no "glyphs" address, so MapLibre draws the letters with
                     // a font of the computer and downloads nothing.
                     'text-font': ['sans-serif'],
-                    'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 13, 17],
+                    'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10, 11, 12, 13, 17],
+                    // With the whole district on the screen there is no room for 240 names.
+                    // MapLibre leaves out a name that would come too close to one already
+                    // placed; these two lines make it place the largest units first and
+                    // keep more room around every name while zoomed out.
+                    'symbol-sort-key': ['-', ['get', 'area']],
+                    'text-padding': ['interpolate', ['linear'], ['zoom'], 9, 14, 12, 4, 13, 2],
                 },
                 paint: {
                     'text-color': '#2a1245',
@@ -313,7 +319,7 @@ function unitNames(units) {
             .map((unit) => ({
                 type: 'Feature',
                 geometry: {type: 'Point', coordinates: unit.labelPoint},
-                properties: {name: unit.name},
+                properties: {name: unit.name, area: unit.statistics?.areaM2 ?? 0},
             })),
     };
 }
