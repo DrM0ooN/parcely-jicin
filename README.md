@@ -3,14 +3,15 @@
 Webová mapa parcel okresu Jičín nad otevřenými daty ČÚZK. Po kliknutí na parcelu se zobrazí
 informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 
-> **Stav:** rozpracováno. Hotová je kostra aplikace, kontrola prostředí, import dat z ČÚZK
-> do databáze, JSON API a vektorové dlaždice; samotná mapa v prohlížeči přibude v dalším kroku
+> **Stav:** rozpracováno. Funguje import dat z ČÚZK, JSON API, vektorové dlaždice i mapa
+> v prohlížeči, zatím nad čtyřmi katastrálními územími. Zbývá celý okres, měření a ladění
 > (viz historie commitů).
 
 ## Požadavky
 
 - **PHP 8.2 nebo novější** s rozšířeními `pdo_sqlite`, `xmlreader`, `zip`, `zlib` a `openssl`.
-- Nic dalšího: žádný databázový server, žádný Docker. Jen pro spuštění testů je potřeba Composer
+- Aktuální Chrome nebo Firefox a připojení k internetu pro podkladovou mapu.
+- Nic dalšího: žádný databázový server, žádný Docker, žádný Node. Jen pro spuštění testů je potřeba Composer
   a rozšíření `mbstring` (vyžaduje ho PHPUnit, aplikace sama ne).
 
 Jestli je PHP nastavené správně, ověří příkaz:
@@ -103,6 +104,31 @@ php -S localhost:8080 -t public public/index.php
 Aplikace pak běží na <http://localhost:8080>. Otevírejte právě tuhle adresu, ne `http://127.0.0.1:8080`:
 server spuštěný jako `localhost` u mě poslouchal jen na IPv6 a na `127.0.0.1` neodpovídal.
 
+## Mapa
+
+Po spuštění se mapa otevře nad vším, co je naimportované.
+
+- Parcely jsou obarvené podle druhu pozemku; barvy vysvětluje legenda vlevo dole (jde sbalit).
+- Kolečkem myši nebo tlačítky vlevo nahoře se přibližuje. Do přiblížení 13 jsou vidět jen větší
+  parcely, od přiblížení 14 všechny i s hranicemi. Legenda na to upozorňuje.
+- Parcela pod myší se zvýrazní. Kliknutí ji vybere (žlutě) a vpravo otevře panel: parcelní číslo,
+  katastrální území, obec, výměra, druh pozemku, způsob využití, budova, datum poslední změny
+  a odkaz do Nahlížení do KN. Panel zavře křížek, klávesa Esc nebo kliknutí mimo parcely.
+- Poloha mapy je v adrese (`#přiblížení/šířka/délka`), takže pohled jde obnovit nebo poslat dál.
+
+Mapa potřebuje prohlížeč s WebGL 2. Podkladová mapa OpenStreetMap se stahuje z internetu; parcely,
+dlaždice i knihovna, která mapu kreslí, jsou místní a fungují i bez připojení.
+
+Vyzkoušeno je to zatím jen v Chrome 159. Firefox na tomhle počítači není, zbývá ho ověřit.
+
+## Cizí kód a podklady
+
+| Co | Verze a licence | Kde |
+|---|---|---|
+| [MapLibre GL JS](https://maplibre.org/) | 6.22.0, BSD-3-Clause | `public/vendor/maplibre-gl/` (knihovna, její worker, styl a text licence; soubory jsou beze změny tak, jak je vydává balíček `maplibre-gl` na npm) |
+| Podkladová mapa | © přispěvatelé OpenStreetMap, dlaždice ze serveru `tile.openstreetmap.org` | stahuje se za běhu, uvedeno v rohu mapy |
+| Parcely | © ČÚZK | stahuje příkaz `import`, uvedeno v rohu mapy |
+
 ## API
 
 Odpovědi API jsou JSON v UTF-8. Souřadnice jsou vždy v pořadí `[zeměpisná délka, šířka]`,
@@ -112,8 +138,8 @@ ohraničující obdélníky `[minDélka, minŠířka, maxDélka, maxŠířka]`.
 |---|---|
 | `GET /api/parcels/{id}` | detail parcely: parcelní číslo, výměra, katastrální území, obec, druh pozemku a způsob využití (kód i český název), jestli na ní stojí budova, datum poslední změny, definiční bod, ohraničující obdélník, geometrie jako GeoJSON a odkaz do Nahlížení do KN |
 | `GET /api/parcels?unit=659541&number=1854` | nejvýš 10 parcel daného katastrálního území, jejichž číslo začíná zadaným textem |
-| `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah |
-| `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat, přiblížení, pro která existují dlaždice, a legenda druhů pozemků s barvami |
+| `GET /api/units` | naimportovaná katastrální území: kód, název, počet parcel, rozsah a bod, kam mapa píše název |
+| `GET /api/meta` | rozsah všech dat, počty území a parcel, verze dat, přiblížení, pro která existují dlaždice a od kterého jsou v nich všechny parcely, a legenda druhů pozemků s barvami |
 | `GET /api/health` | jestli backend běží a jestli jsou naimportovaná data |
 
 Chyby mají tvar `{"error": "…"}`: neznámá parcela vrací 404, špatně zadaný parametr 400.
@@ -130,9 +156,11 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 
 ```
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
-public/            webový kořen: front controller (index.php) a statické soubory
+public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
+public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, api.js, format.js
+public/vendor/     MapLibre GL JS, knihovna, která mapu kreslí
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
-src/Api/           JSON API (ParcelApi) a číselníky s českými názvy (CodeList)
+src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList), bod pro název území (LabelPoint)
 src/Cli/           příkazy pro bin/console (doctor, import, tiles:build)
 src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty
 src/Environment/   kontrola a oprava nastavení PHP
@@ -288,6 +316,43 @@ Naměřeno: 1,2 ms místo 3,3 ms na dlaždici.
 **Třídy načítá aplikace vždy vlastním autoloaderem, ne autoloaderem Composeru.**
 K tomuhle mě dovedlo měření, viz „Co mě překvapilo“.
 
+**Mapu kreslí MapLibre GL JS, uložená přímo v repozitáři.**
+Je to otevřená knihovna, která umí vektorové dlaždice kreslit grafickou kartou. Vzal jsem aktuální
+stabilní verzi 6.22.0 a uložil ji do `public/vendor/`, takže aplikace za běhu nesahá na žádné CDN.
+Kontrolní součet staženého balíčku jsem porovnal s tím, který uvádí registr npm. Zdrojové mapy
+a vývojové sestavení jsem vynechal, mají dohromady 21 MB.
+
+**JavaScript bez sestavovacího kroku.**
+Stránka má šest malých modulů, které si prohlížeč načte sám (`<script type="module">`): `app.js`
+stránku spustí, `map.js` popisuje, co a jak se kreslí, `panel.js` a `legend.js` jsou panel
+a legenda, `api.js` mluví s PHP, `format.js` formátuje čísla a data česky. Žádný npm, žádný
+bundler; dohromady i s HTML a CSS je to 23 kB.
+
+**Zvýraznění parcely nepřekresluje dlaždice.**
+MapLibre umí k prvku mapy podle jeho identifikátoru připsat poznámku („feature state“) a vrstva
+si ji při kreslení přečte. Najetí myší i výběr jsou tedy jedno levné volání a žádná dlaždice se
+znovu nestahuje ani nezpracovává. Identifikátor prvku v dlaždici je číslo parcely, takže parcela
+rozříznutá hranicí dlaždic má v obou dlaždicích stejný a zvýrazní se celá.
+
+**Názvy katastrálních území nejsou v dlaždicích, ale v API.**
+Obrys území přichází rozřezaný do dlaždic, popisek vzatý z dlaždic by se opakoval v každé z nich.
+`/api/units` proto ke každému území vrací jeden bod pro název: těžiště největšího kusu jeho
+obrysu. Těžiště hodně prohnutého tvaru může ležet mimo něj; u čtyř výchozích území leží uvnitř
+a pro popisek to stačí.
+
+**Písmo popisků se nestahuje.**
+Mapové styly obvykle odkazují na server s písmy. Když ve stylu taková adresa není, MapLibre
+kreslí text písmem z počítače. Proto mapa kromě podkladu nepotřebuje z internetu nic.
+
+**Podklad je rastrová mapa OpenStreetMap a parcely jsou nad ní průsvitné.**
+Při oddálení jsou parcely krytější, aby bylo vidět, jak se v krajině střídají druhy pozemků;
+při přiblížení průhlednější, aby pod nimi zůstaly čitelné ulice a domy. Vybraná parcela je žlutá
+s černým obrysem, protože žlutou žádný druh pozemku nepoužívá.
+
+**Mapa se ptá jen na dlaždice naimportovaného území.**
+Zdroj dlaždic má nastavený rozsah dat z `/api/meta`. Za jeho hranicí se prohlížeč na nic neptá
+a vestavěný server PHP, který vyřizuje jeden požadavek po druhém, nedělá zbytečnou práci.
+
 ### Co mě překvapilo
 
 - Soubor CPX pro jediné katastrální území Jičín má 7,5 MB v ZIPu, ale 239 MB po rozbalení.
@@ -342,6 +407,17 @@ K tomuhle mě dovedlo měření, viz „Co mě překvapilo“.
   hotová dlaždice trvá 1,2 ms, ale kvůli těm prodlevám je 95 % požadavků „do 13 ms“.
 - Formát dlaždic zatím ověřují jen moje vlastní testy (včetně dvou příkladů ze specifikace).
   Skutečný důkaz bude až mapa v prohlížeči v dalším kroku.
+- MapLibre od verze 6 už nevydává soubor pro obyčejnou značku `<script>`, jen moduly (`.mjs`),
+  a svůj worker si načítá sama ze stejné složky. Prohlížeč modul odmítne, když ho server pošle
+  se špatným typem obsahu, tak jsem si ve zdrojovém kódu PHP ověřil, že vestavěný server posílá
+  `.mjs` jako JavaScript ve verzích 8.2, 8.3 i 8.4.
+- Vestavěný server PHP vypisuje do terminálu jen soubory, které pošle sám. Požadavky, které
+  vyřídí `index.php` (API a dlaždice), v jeho výpisu nejsou. Počty a časy dlaždic jsem proto
+  měřil z prohlížeče.
+- Chrome si sám řekne o `/favicon.ico` a chybějící soubor zapíše do konzole jako chybu. Stránka
+  má proto vlastní malou ikonu.
+- Chrome spuštěný bez okna (headless) kreslil mapu skutečnou grafickou kartou. Díky tomu šla
+  mapa zkoušet a měřit skriptem, včetně snímků obrazovky.
 
 ### Co jsem naměřil: import
 
@@ -375,7 +451,7 @@ výchozími čtyřmi katastrálními územími. Čas je celý požadavek včetn�
 | Detail parcely, 200 náhodných parcel | 2,7 ms | 17,9 ms | 30,5 ms |
 | Hledání podle čísla, 10 různých dotazů | 5,6 ms | 14,4 ms | 24,3 ms |
 | `/api/meta`, 10× | 3,3 ms | 3,7 ms | 14,4 ms |
-| `/api/units`, 10× | 3,1 ms | 10,6 ms | 13,5 ms |
+| `/api/units` včetně bodů pro názvy území, 30× | 4,3 ms | 4,7 ms | 5,0 ms |
 | `/api/health` (bez databáze), 10× | 1,7 ms | 3,3 ms | 11,0 ms |
 
 Medián detailu parcely se vyvíjel takhle: 20,5 ms s režimem WAL, 6,7 ms po přechodu na rollback
@@ -435,3 +511,40 @@ Obrazovku jsem měřil jako blok 5 × 4 dlaždic kolem středu Jičína na přib
 mezi „nejlépe 24 ms“ a mediánem u řady po jedné jsou zmíněné náhodné prodlevy serveru; samotných
 20 dlaždic po 1,2 ms dává právě těch 24 ms. Poslední dva řádky ukazují, proč se dlaždice staví
 předem.
+
+### Co jsem naměřil: mapa v prohlížeči
+
+Měřeno 13. 12. 2026 skriptem, který ovládá Chrome 159 bez okna (headless) přes jeho ladicí
+rozhraní, okno 1366 × 768, výchozí čtyři katastrální území, dlaždice postavené předem.
+Počítač má výkonnou grafickou kartu (NVIDIA GeForce RTX 3080) a prohlížeč kreslil 165 snímků
+za sekundu; na slabším stroji budou časy snímků jiné.
+
+**Co se stahuje.** Mezipaměť prohlížeče byla před měřením prázdná.
+
+| Pohled | Dlaždic parcel | Přeneseno | Jedna dlaždice (medián / nejdéle) | Vše naše staženo za |
+|---|---|---|---|---|
+| První načtení stránky, celé území | 4 | 182 KiB | 6,5 / 6,9 ms | 122 ms od začátku načítání |
+| Přiblížení 10 | 1 | 18 KiB | 2,9 ms | 16 ms |
+| Přiblížení 13 | 8 (1 prázdná) | 357 KiB | 9,8 / 11,9 ms | 25 ms |
+| Přiblížení 14, střed Jičína | 12 (1 prázdná) | 517 KiB | 13,3 / 19,0 ms | 41 ms |
+| Přiblížení 16, střed Jičína | 8 | 136 KiB | 7,8 / 10,1 ms | 19 ms |
+| Přiblížení 19 (dlaždice z přiblížení 16) | 4 | 29 KiB | 3,6 / 4,1 ms | 11 ms |
+
+„Vše naše“ jsou dlaždice parcel a odpovědi API, bez podkladové mapy OpenStreetMap. Při návratu
+na místo, kde už mapa byla, se nepřenáší nic: dlaždice si prohlížeč drží.
+
+**Plynulost.** Délku každého snímku jsem zaznamenával přímo ve stránce (`requestAnimationFrame`)
+při pohybu myší, který posílal skript.
+
+| Co se s mapou dělo | Snímků | Medián | 99 % snímků do | Nejdelší snímek |
+|---|---|---|---|---|
+| Tažení mapy tam a zpět, celé území | 1 046 | 6,1 ms | 6,3 ms | 6,6 ms |
+| Kolečkem z celého území až na přiblížení 20 | 828 | 6,1 ms | 6,3 ms | 10,6 ms |
+| Kolečkem zpět na celé území | 795 | 6,1 ms | 6,4 ms | 6,5 ms |
+| Tažení ve středu Jičína na přiblížení 14,5 (všechny parcely s hranicemi) | 1 044 | 6,1 ms | 6,3 ms | 7,0 ms |
+| Pohyb myši přes parcely na přiblížení 16,5 (zvýrazňování) | 563 | 6,1 ms | 6,3 ms | 6,4 ms |
+
+Při druhém průchodu s dlaždicemi v mezipaměti prohlížeče vyšla čísla stejně, jediný delší snímek
+měl 30,3 ms. Žádný snímek nepřesáhl 33 ms a prohlížeč nenahlásil žádnou dlouhou úlohu (nad 50 ms).
+
+Stránka bez knihovny má 23 kB, MapLibre 1,7 MB; vestavěný server PHP statické soubory nekomprimuje.
