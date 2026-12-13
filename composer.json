@@ -1,6 +1,6 @@
 {
     "name": "danc/parcely-jicin",
-    "description": "Mapa parcel okresu Jičín nad otevřenými daty ČÚZK (interview úloha).",
+    "description": "Mapa parcel okresu Jičín nad otevřenými daty ČÚZK.",
     "type": "project",
     "license": "proprietary",
     "require": {
