@@ -134,6 +134,8 @@ Po spuštění se mapa otevře nad vším, co je naimportované.
 - Parcela pod myší se zvýrazní. Kliknutí ji vybere (žlutě) a vpravo otevře panel: parcelní číslo,
   katastrální území, obec, výměra, druh pozemku, způsob využití, budova, datum poslední změny
   a odkaz do Nahlížení do KN. Panel zavře křížek, klávesa Esc nebo kliknutí mimo parcely.
+  Když je kliknutá parcela na obrazovce malá, mapa k ní plynule přiletí (nejvýš na přiblížení 18)
+  a nechá ji vedle panelu; větší parcely a klikání z parcely na parcelu zblízka pohled nemění.
 - Poloha mapy je v adrese (`#přiblížení/šířka/délka`), takže pohled jde obnovit nebo poslat dál.
 - Přepínač **Mapa / Letecká** vlevo nahoře mění podklad: mapa OpenStreetMap, nebo letecké snímky
   ČÚZK (Ortofoto ČR). Na snímku jsou parcely kreslené světleji, aby byl vidět.
@@ -891,3 +893,19 @@ okresu 165 (6,1 ms). Proč, jsem nezjišťoval; zapnutý a vypnutý přehled pro
 uvnitř jednoho měření. Ojedinělé delší snímky (do 220 ms, nejvýš čtyři na průchod) se objevily
 hlavně při tažení na přiblížení 11 až 11,5, a to se zapnutým i s vypnutým přehledem, takže je
 přehledu nepřičítám. Konzole prohlížeče zůstala při všech měřeních prázdná.
+
+**Přílet ke kliknuté parcele.** Okno 1366 × 768. Mapa přiletí jen tehdy, když by se parcela
+na obrazovce zvětšila aspoň 2,25krát, tedy když i s okrajem zabírá méně než asi pětinu volné
+mapy; let trvá 700 ms.
+
+| Co jsem zkusil | Co mapa udělala |
+|---|---|
+| Parcela 254 m² kliknutá z přiblížení 14 | přílet na přiblížení 18, parcela vlevo od panelu |
+| Pole 4 ha z přiblížení 14 | přílet na přiblížení 16,33, pole vyplní výšku mapy |
+| Největší parcela orné půdy v okrese (50,8 ha) z přiblížení 14 | pohled se nezměnil |
+| Největší parcela v okrese (les, 201 ha) z přiblížení 14 | pohled se nezměnil |
+| Tři sousední parcely po sobě na přiblížení 17 | pohled se nezměnil ani jednou |
+| Dvě sousední parcely po sobě na přiblížení 16 | první přílet na přiblížení 18, druhá už bez pohybu |
+
+Medián snímku byl ve všech případech 6,1 ms, nejdelší snímek 30 ms, žádná dlouhá úloha
+a prázdná konzole.

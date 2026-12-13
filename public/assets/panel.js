@@ -68,6 +68,18 @@ export function createPanel(panel, onClose) {
         close() {
             panel.hidden = true;
         },
+
+        /**
+         * How many pixels of the right side of the map the open panel covers, so that the map can
+         * keep a parcel out from under it. On a narrow window the panel covers most of the map;
+         * there is no free side to move the parcel to, and the answer is 0.
+         */
+        coveredWidth() {
+            const stage = panel.offsetParent;
+            const covered = stage.clientWidth - panel.offsetLeft;
+
+            return covered < stage.clientWidth / 2 ? covered : 0;
+        },
     };
 }
 

@@ -31,6 +31,16 @@ const OVERVIEW_OPACITY = 0.8;
 // How long the colours of the overview take to change into those of the other measure.
 const MEASURE_CHANGE_MS = 600;
 
+// A click on a parcel that is small on the screen flies in to it. The flight stops at this zoom
+// at the latest, and it happens only when it would make the parcel at least this many times
+// larger; then the parcel with its margin covers less than about a fifth of the free map
+// (2.25 x 2.25 is about 5). Smaller steps are not worth the motion: at street level, where
+// the limit of the zoom is one step away, clicking from parcel to parcel leaves the map alone.
+const PARCEL_FLIGHT_MAX_ZOOM = 18;
+const PARCEL_FLIGHT_MIN_GROWTH = 2.25;
+const PARCEL_FLIGHT_MS = 700;
+const PARCEL_FLIGHT_MARGIN_PX = 40;
+
 const SELECTED_COLOR = '#ffe600';
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
@@ -273,6 +283,27 @@ export function createMap(container, meta, units, overview, handlers) {
         setMeasure(key) {
             view.measure = key;
             repaint();
+        },
+
+        /**
+         * Brings a parcel closer when it is small on the screen; otherwise leaves the view alone.
+         * It only ever zooms in.
+         *
+         * @param {number[]} box the bounding box of the parcel, [minLon, minLat, maxLon, maxLat]
+         * @param {number} coveredRightPx how much of the right side of the map the detail panel covers
+         */
+        flyToParcel(box, coveredRightPx) {
+            const margin = PARCEL_FLIGHT_MARGIN_PX;
+            const options = {
+                padding: {top: margin, bottom: margin, left: margin, right: margin + coveredRightPx},
+                maxZoom: PARCEL_FLIGHT_MAX_ZOOM,
+            };
+            // Where the view would end up. Every zoom level doubles the size of things on the screen.
+            const camera = map.cameraForBounds(box, options);
+
+            if (camera !== undefined && 2 ** (camera.zoom - map.getZoom()) >= PARCEL_FLIGHT_MIN_GROWTH) {
+                map.fitBounds(box, {...options, duration: PARCEL_FLIGHT_MS});
+            }
         },
 
         /** Marks one parcel as the selected one; null selects nothing. */

@@ -124,7 +124,10 @@ async function start() {
         panel.showLoading();
 
         try {
-            panel.showParcel(await getJson(`/api/parcels/${id}`, request.signal));
+            const parcel = await getJson(`/api/parcels/${id}`, request.signal);
+
+            panel.showParcel(parcel);
+            map.flyToParcel(parcel.boundingBox, panel.coveredWidth());
         } catch (error) {
             if (!request.signal.aborted) {
                 panel.showError();
