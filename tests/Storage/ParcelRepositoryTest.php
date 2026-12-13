@@ -287,10 +287,122 @@ final class ParcelRepositoryTest extends TestCase
         );
     }
 
+    public function testFindsTheParcelsOfATileByTheirBoundingBox(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, [[15.0, 50.0], [15.2, 50.0], [15.2, 50.1], [15.0, 50.0]]),
+            $this->parcel(2, [[16.0, 50.0], [16.2, 50.0], [16.2, 50.1], [16.0, 50.0]]),
+            $this->parcel(3, [[15.1, 50.05], [15.4, 50.05], [15.4, 50.3], [15.1, 50.05]]),
+        ], null);
+
+        $rows = iterator_to_array($this->repository->parcelsInBox([15.15, 50.02, 15.3, 50.2], 0), false);
+
+        self::assertSame([1, 3], array_column($rows, 'id'));
+        self::assertSame(
+            [
+                'id' => 1,
+                'land_type' => 'Garden',
+                'area_m2' => 100,
+                'geometry' => '{"type":"Polygon","coordinates":[[[15.0,50.0],[15.2,50.0],[15.2,50.1],[15.0,50.0]]]}',
+            ],
+            $rows[0],
+        );
+    }
+
+    public function testABoxThatOnlyTouchesAParcelStillFindsIt(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, [[15.0, 50.0], [15.25, 50.0], [15.25, 50.25], [15.0, 50.0]]),
+        ], null);
+
+        // The box starts exactly where the parcel ends.
+        self::assertCount(1, iterator_to_array($this->repository->parcelsInBox([15.25, 50.25, 15.5, 50.5], 0), false));
+        self::assertCount(0, iterator_to_array($this->repository->parcelsInBox([15.26, 50.26, 15.5, 50.5], 0), false));
+    }
+
+    public function testParcelsBelowTheMinimumAreaAreLeftOut(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $this->parcel(1, area: 99),
+            $this->parcel(2, area: 100),
+            $this->parcel(3, area: 5000),
+            $this->parcel(4, area: null),
+        ], null);
+        $everywhere = [14.0, 49.0, 16.0, 51.0];
+
+        self::assertSame([1, 2, 3, 4], $this->idsInBox($everywhere, 0));
+        self::assertSame([2, 3], $this->idsInBox($everywhere, 100));
+        self::assertSame([3], $this->idsInBox($everywhere, 101));
+    }
+
+    public function testFindsTheOutlinesOfUnitsThatOverlapABox(): void
+    {
+        $jicin = new CadastralUnitOutline(self::JICIN, 'Jičín', [[[[15.0, 50.0], [15.2, 50.0], [15.2, 50.1], [15.0, 50.0]]]]);
+        $holin = new CadastralUnitOutline(self::HOLIN, 'Holín', [[[[16.0, 50.0], [16.2, 50.0], [16.2, 50.1], [16.0, 50.0]]]]);
+
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [
+            $jicin,
+            $this->parcel(1, [[15.0, 50.0], [15.2, 50.0], [15.2, 50.1], [15.0, 50.0]]),
+        ], null);
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [
+            $holin,
+            $this->parcel(10, [[16.0, 50.0], [16.2, 50.0], [16.2, 50.1], [16.0, 50.0]], self::HOLIN),
+        ], null);
+
+        self::assertSame(
+            [
+                [
+                    'code' => self::JICIN,
+                    'name' => 'Jičín',
+                    'outline' => '{"type":"MultiPolygon","coordinates":[[[[15.0,50.0],[15.2,50.0],[15.2,50.1],[15.0,50.0]]]]}',
+                ],
+            ],
+            $this->repository->unitOutlinesInBox([15.1, 50.05, 15.5, 50.5]),
+        );
+        self::assertCount(2, $this->repository->unitOutlinesInBox([14.0, 49.0, 17.0, 51.0]));
+        self::assertSame([], $this->repository->unitOutlinesInBox([17.0, 49.0, 18.0, 51.0]));
+    }
+
+    public function testAUnitWithoutAnOutlineIsNotOffered(): void
+    {
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1)], null);
+
+        self::assertSame([], $this->repository->unitOutlinesInBox([14.0, 49.0, 17.0, 51.0]));
+    }
+
+    public function testTheDataVersionIsTheLatestImportTimeAsDigits(): void
+    {
+        self::assertNull($this->repository->dataVersion());
+
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1)], null);
+        // Put known times in place of "now".
+        $this->database->pdo()->exec("UPDATE cadastral_unit SET imported_at = '2026-12-13T13:32:21Z'");
+
+        self::assertSame('20261213133221', $this->repository->dataVersion());
+
+        $this->repository->replaceUnit(new CadastralUnit(self::HOLIN, 'Holín'), [$this->parcel(10, unit: self::HOLIN)], null);
+        $this->database->pdo()->exec("UPDATE cadastral_unit SET imported_at = '2026-12-14T08:00:00Z' WHERE code = " . self::HOLIN);
+
+        self::assertSame('20261214080000', $this->repository->dataVersion());
+    }
+
+    /**
+     * @param array{float, float, float, float} $box
+     *
+     * @return list<int>
+     */
+    private function idsInBox(array $box, int $minAreaM2): array
+    {
+        $ids = array_column(iterator_to_array($this->repository->parcelsInBox($box, $minAreaM2), false), 'id');
+        sort($ids);
+
+        return $ids;
+    }
+
     /**
      * @param list<array{float, float}>|null $ring
      */
-    private function parcel(int $id, ?array $ring = null, int $unit = self::JICIN, ?string $label = null): Parcel
+    private function parcel(int $id, ?array $ring = null, int $unit = self::JICIN, ?string $label = null, ?int $area = 100): Parcel
     {
         return new Parcel(
             id: $id,
@@ -298,7 +410,7 @@ final class ParcelRepositoryTest extends TestCase
             municipalityCode: 572659,
             municipalityName: 'Jičín',
             label: $label ?? (string) $id,
-            areaM2: 100,
+            areaM2: $area,
             landType: 'Garden',
             landUse: null,
             buildingId: null,

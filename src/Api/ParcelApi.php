@@ -144,27 +144,13 @@ final class ParcelApi
             'parcelCount' => $summary['parcelCount'],
             'extent' => $summary['extent'],
             'importedAt' => $summary['lastImportedAt'],
-            'dataVersion' => $this->dataVersion($summary['lastImportedAt']),
+            'dataVersion' => $this->parcels->dataVersion(),
             'landTypes' => array_map(static fn (array $row): array => [
                 'code' => $row['code'],
                 'label' => $row['label_cs'],
                 'color' => $row['color'],
             ], $this->landTypes->rows()),
         ]);
-    }
-
-    /**
-     * A short text that changes whenever the data changes. The frontend puts
-     * it into tile URLs, so a browser never shows tiles cached from older data.
-     *
-     * Every import that changes something stamps a unit with the current
-     * time, so the latest stamp is such a text: "2026-12-13T13:32:21Z"
-     * becomes "20261213133221". An import that finds everything unchanged
-     * leaves the stamps, and therefore the version, alone.
-     */
-    private function dataVersion(?string $lastImportedAt): ?string
-    {
-        return $lastImportedAt === null ? null : preg_replace('/\D/', '', $lastImportedAt);
     }
 
     private function isNumber(string $text, int $maxDigits): bool

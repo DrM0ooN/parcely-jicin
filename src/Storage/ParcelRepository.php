@@ -11,7 +11,7 @@ use UnexpectedValueException;
 
 /**
  * Parcels in the database: written one cadastral unit at a time by the
- * import, read by the API.
+ * import, read by the API and by the tile builder.
  *
  * The read methods return database rows as they are (column names as keys).
  * Turning them into the JSON the frontend sees is the job of the API.
@@ -255,6 +255,85 @@ final class ParcelRepository
                 : [$row['min_lon'], $row['min_lat'], $row['max_lon'], $row['max_lat']],
             'lastImportedAt' => $row['last_imported_at'],
         ];
+    }
+
+    /**
+     * Parcels whose bounding box overlaps the given box and whose area is at least $minAreaM2.
+     *
+     * This is the query behind every map tile. The spatial index narrows the
+     * search to the parcels near the box; because it rounds outwards, a few
+     * of them may lie just outside, which the caller's clipping sorts out.
+     * A parcel without a known area counts as area 0.
+     *
+     * The rows are handed over one at a time, so a tile with tens of
+     * thousands of parcels never holds all their geometry in memory.
+     *
+     * @param array{float, float, float, float} $box [minLon, minLat, maxLon, maxLat]
+     *
+     * @return iterable<array{id: int, land_type: string|null, area_m2: int|null, geometry: string}>
+     */
+    public function parcelsInBox(array $box, int $minAreaM2): iterable
+    {
+        [$minLon, $minLat, $maxLon, $maxLat] = $box;
+
+        // PDO hands numbers to SQLite as text. An ordinary column converts them back, but the columns
+        // of the spatial index and the COALESCE() expression have no type to convert to, and SQLite
+        // ranks any text above any number: without the casts every comparison here would be false.
+        $statement = $this->database->pdo()->prepare(
+            'SELECT p.id, p.land_type, p.area_m2, p.geometry
+               FROM parcel_bbox b
+               JOIN parcel p ON p.id = b.id
+              WHERE b.max_lon >= CAST(? AS REAL) AND b.min_lon <= CAST(? AS REAL)
+                AND b.max_lat >= CAST(? AS REAL) AND b.min_lat <= CAST(? AS REAL)
+                AND COALESCE(p.area_m2, 0) >= CAST(? AS INTEGER)',
+        );
+        $statement->execute([$minLon, $maxLon, $minLat, $maxLat, $minAreaM2]);
+
+        while (($row = $statement->fetch()) !== false) {
+            yield $row;
+        }
+    }
+
+    /**
+     * Cadastral units whose extent overlaps the given box, with their outlines.
+     *
+     * @param array{float, float, float, float} $box [minLon, minLat, maxLon, maxLat]
+     *
+     * @return list<array{code: int, name: string, outline: string}> outline is a GeoJSON MultiPolygon
+     */
+    public function unitOutlinesInBox(array $box): array
+    {
+        [$minLon, $minLat, $maxLon, $maxLat] = $box;
+
+        // No spatial index here: there are at most 240 units, a plain comparison is fast enough.
+        $statement = $this->database->pdo()->prepare(
+            'SELECT code, name, outline
+               FROM cadastral_unit
+              WHERE outline IS NOT NULL
+                AND max_lon >= ? AND min_lon <= ? AND max_lat >= ? AND min_lat <= ?
+              ORDER BY code',
+        );
+        $statement->execute([$minLon, $maxLon, $minLat, $maxLat]);
+
+        return $statement->fetchAll();
+    }
+
+    /**
+     * A short text that changes whenever the imported data changes; null when nothing is imported.
+     *
+     * It names the folder of the tile cache and travels in tile URLs, so
+     * neither the server nor a browser ever shows a tile built from older data.
+     *
+     * Every import that changes something stamps a unit with the current
+     * time, so the latest stamp is such a text: "2026-12-13T13:32:21Z"
+     * becomes "20261213133221". An import that finds everything unchanged
+     * leaves the stamps, and therefore the version, alone.
+     */
+    public function dataVersion(): ?string
+    {
+        $lastImportedAt = $this->database->pdo()->query('SELECT MAX(imported_at) FROM cadastral_unit')->fetchColumn();
+
+        return is_string($lastImportedAt) ? preg_replace('/\D/', '', $lastImportedAt) : null;
     }
 
     /**
