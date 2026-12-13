@@ -4,14 +4,22 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Parcely – okres Jičín</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/vendor/maplibre-gl/maplibre-gl.css">
     <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-    <main class="placeholder">
-        <h1>Parcely – okres Jičín</h1>
-        <p>Kostra aplikace běží. Mapa přibude v dalších krocích.</p>
-        <p id="health" class="status">Kontroluji backend…</p>
+    <header class="header">
+        <h1 class="header__title">Parcely – okres Jičín</h1>
+        <p id="summary" class="header__summary"></p>
+    </header>
+
+    <main class="stage">
+        <div id="map" class="map"></div>
+
+        <div id="message" class="message" role="status">Načítám mapu…</div>
     </main>
-    <script src="/assets/app.js"></script>
+
+    <script type="module" src="/assets/app.js"></script>
 </body>
 </html>

@@ -1,22 +1,71 @@
-'use strict';
+// Entry point of the page: asks the backend what there is to show, then creates the map.
 
-// Placeholder for step 1: proves that the page can reach the PHP backend.
-// The map replaces this file in a later step.
-const healthEl = document.getElementById('health');
+import {getJson} from './api.js';
+import {formatDate, formatNumber} from './format.js';
+import {createMap} from './map.js';
 
-fetch('/api/health')
-    .then((response) => {
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-        return response.json();
-    })
-    .then((health) => {
-        const data = health.dataImported ? 'data jsou naimportována' : 'data zatím nejsou naimportována';
-        healthEl.textContent = `Backend odpovídá (PHP ${health.php}), ${data}.`;
-        healthEl.classList.add('status--ok');
-    })
-    .catch((error) => {
-        healthEl.textContent = `Backend neodpovídá: ${error.message}`;
-        healthEl.classList.add('status--error');
-    });
+const messageBox = document.getElementById('message');
+
+start();
+
+async function start() {
+    let meta;
+    let units;
+
+    try {
+        [meta, {units}] = await Promise.all([getJson('/api/meta'), getJson('/api/units')]);
+    } catch (error) {
+        showMessage('Backend neodpovídá', [`Nepodařilo se načíst data z PHP (${error.message}). Běží server?`], true);
+
+        return;
+    }
+
+    if (meta.parcelCount === 0) {
+        showMessage('Zatím tu nejsou žádná data', [
+            'Naimportujte parcely příkazem ', code('php bin/console import'),
+            ', připravte dlaždice příkazem ', code('php bin/console tiles:build'),
+            ' a načtěte stránku znovu.',
+        ]);
+
+        return;
+    }
+
+    document.getElementById('summary').textContent =
+        `Katastrálních území: ${formatNumber(meta.unitCount)} · Parcel: ${formatNumber(meta.parcelCount)}`
+        + ` · Import: ${formatDate(meta.importedAt)}`;
+
+    try {
+        createMap(document.getElementById('map'), meta, units);
+    } catch (error) {
+        // MapLibre needs WebGL 2; without it there is nothing to draw with.
+        showMessage('Mapu se nepodařilo spustit', [`Prohlížeč hlásí: ${error.message}`], true);
+
+        return;
+    }
+
+    messageBox.hidden = true;
+}
+
+/**
+ * @param {string} title
+ * @param {(string|Node)[]} text
+ * @param {boolean} [isError]
+ */
+function showMessage(title, text, isError = false) {
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+
+    const paragraph = document.createElement('p');
+    paragraph.append(...text);
+
+    messageBox.replaceChildren(heading, paragraph);
+    messageBox.classList.toggle('message--error', isError);
+    messageBox.hidden = false;
+}
+
+function code(text) {
+    const node = document.createElement('code');
+    node.textContent = text;
+
+    return node;
+}

@@ -1,0 +1,163 @@
+// The map itself: what is drawn, in which order and in which colours.
+// MapLibre GL JS draws everything on the graphics card; this file only describes the picture.
+
+import * as maplibregl from '/vendor/maplibre-gl/maplibre-gl.mjs';
+
+// Name of the tile source, and of the two layers PHP puts into every tile (see TileBuilder).
+const SOURCE = 'cadastre';
+const PARCELS = 'parcels';
+const UNITS = 'units';
+
+// Below this zoom a parcel is a few pixels wide and outlines would only blacken the map.
+const OUTLINES_FROM_ZOOM = 14;
+
+const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
+
+/**
+ * @param {HTMLElement} container
+ * @param {object} meta the answer of GET /api/meta
+ * @param {object[]} units the units of GET /api/units
+ */
+export function createMap(container, meta, units) {
+    const map = new maplibregl.Map({
+        container,
+        style: mapStyle(meta, units),
+        // The first view shows everything that is imported ...
+        bounds: meta.extent,
+        fitBoundsOptions: {padding: 40},
+        // ... unless the address already carries a position (#zoom/latitude/longitude).
+        hash: true,
+        minZoom: meta.tiles.minZoom,
+        maxZoom: 20,
+        // A cadastral map is read with north up; turning and tilting would only get in the way.
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+    });
+
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
+    map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-right');
+}
+
+/**
+ * The picture, bottom layer first: the OpenStreetMap base, parcels coloured by land type,
+ * parcel outlines, outlines of the cadastral units and their names.
+ */
+function mapStyle(meta, units) {
+    return {
+        version: 8,
+        sources: {
+            osm: {
+                type: 'raster',
+                tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+                tileSize: 256,
+                maxzoom: 19,
+                attribution:
+                    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">'
+                    + 'přispěvatelé OpenStreetMap</a>',
+            },
+            [SOURCE]: {
+                type: 'vector',
+                // The data version in the address lets the browser keep a tile for good:
+                // after a new import the address is different.
+                tiles: [`${window.location.origin}/tiles/{z}/{x}/{y}.mvt?v=${meta.dataVersion}`],
+                minzoom: meta.tiles.minZoom,
+                // Deeper than this the map magnifies the last tiles instead of asking for more.
+                maxzoom: meta.tiles.maxZoom,
+                // No tile is requested outside the imported area.
+                bounds: meta.extent,
+                attribution:
+                    'Parcely © <a href="https://www.cuzk.gov.cz/" target="_blank" rel="noopener">ČÚZK</a>',
+            },
+            'unit-names': {
+                type: 'geojson',
+                data: unitNames(units),
+            },
+        },
+        layers: [
+            {id: 'osm', type: 'raster', source: 'osm'},
+            {
+                id: 'parcel-fill',
+                type: 'fill',
+                source: SOURCE,
+                'source-layer': PARCELS,
+                paint: {
+                    'fill-color': landTypeColor(meta.landTypes),
+                    // Dense when zoomed out, so the colours read as a land-use map; lighter when
+                    // zoomed in, so streets and houses of the base map show through.
+                    'fill-opacity': [
+                        'interpolate', ['linear'], ['zoom'],
+                        12, 0.7,
+                        17, 0.5,
+                    ],
+                },
+            },
+            {
+                id: 'parcel-outline',
+                type: 'line',
+                source: SOURCE,
+                'source-layer': PARCELS,
+                minzoom: OUTLINES_FROM_ZOOM,
+                paint: {
+                    'line-color': 'rgba(40, 40, 40, 0.6)',
+                    'line-width': ['interpolate', ['linear'], ['zoom'], OUTLINES_FROM_ZOOM, 0.3, 18, 1.2],
+                },
+            },
+            {
+                id: 'unit-outline',
+                type: 'line',
+                source: SOURCE,
+                'source-layer': UNITS,
+                paint: {
+                    'line-color': '#3b1f5e',
+                    'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
+                },
+            },
+            {
+                id: 'unit-name',
+                type: 'symbol',
+                source: 'unit-names',
+                // Zoomed in this far the screen is inside one unit; the panel names it.
+                maxzoom: 15,
+                layout: {
+                    'text-field': ['get', 'name'],
+                    // The style has no "glyphs" address, so MapLibre draws the letters with
+                    // a font of the computer and downloads nothing.
+                    'text-font': ['sans-serif'],
+                    'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 13, 17],
+                },
+                paint: {
+                    'text-color': '#2a1245',
+                    'text-halo-color': '#ffffff',
+                    'text-halo-width': 2,
+                },
+            },
+        ],
+    };
+}
+
+/** "Take the land type of the parcel and look its colour up in the legend." */
+function landTypeColor(landTypes) {
+    return [
+        'match',
+        ['to-string', ['get', 'landType']],
+        ...landTypes.flatMap((landType) => [landType.code, landType.color]),
+        UNKNOWN_LAND_TYPE_COLOR,
+    ];
+}
+
+/** One point per cadastral unit, where its name is written. */
+function unitNames(units) {
+    return {
+        type: 'FeatureCollection',
+        features: units
+            .filter((unit) => unit.labelPoint !== null)
+            .map((unit) => ({
+                type: 'Feature',
+                geometry: {type: 'Point', coordinates: unit.labelPoint},
+                properties: {name: unit.name},
+            })),
+    };
+}

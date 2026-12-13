@@ -1,29 +1,110 @@
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+    color: #1f2328;
+    --card-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+    --header-height: 2.75rem;
 }
 
+html,
 body {
+    height: 100%;
     margin: 0;
 }
 
-.placeholder {
-    max-width: 40rem;
-    margin: 15vh auto 0;
-    padding: 0 1.5rem;
-    line-height: 1.5;
+body {
+    display: flex;
+    flex-direction: column;
 }
 
-.status {
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+/* The hidden attribute must win over the display rules below. */
+[hidden] {
+    display: none !important;
 }
 
-.status--ok {
-    border-color: #2e7d32;
+.header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    box-sizing: border-box;
+    height: var(--header-height);
+    padding: 0.6rem 1rem;
+    background: #24303a;
+    color: #fff;
+    white-space: nowrap;
 }
 
-.status--error {
-    border-color: #c62828;
+.header__title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.header__summary {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.87rem;
+    opacity: 0.85;
+}
+
+/* Everything below the header: the map and the boxes that float above it. */
+.stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.map {
+    position: absolute;
+    inset: 0;
+}
+
+/* What all boxes floating above the map have in common. */
+.message {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    background: #fff;
+    border-radius: 6px;
+    box-shadow: var(--card-shadow);
+}
+
+/* "Loading", "no data yet" and errors, in the middle of the map. */
+.message {
+    top: 30%;
+    left: 50%;
+    width: 30rem;
+    max-width: calc(100% - 20px);
+    padding: 1rem 1.25rem;
+    transform: translateX(-50%);
+}
+
+.message--error {
+    border-left: 4px solid #a40e26;
+}
+
+.message h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.1rem;
+}
+
+.message p {
+    margin: 0.4rem 0 0;
+}
+
+.message code {
+    padding: 0.1rem 0.3rem;
+    border-radius: 3px;
+    background: #eef1f4;
+    white-space: nowrap;
+}
+
+/* On a narrow window the header shows the title only. */
+@media (max-width: 40rem) {
+    .header__summary {
+        display: none;
+    }
 }
