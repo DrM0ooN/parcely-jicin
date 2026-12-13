@@ -388,16 +388,20 @@ final class ParcelApiTest extends TestCase
         self::assertSame(5000, $holin['statistics']['arableMedianM2']);
     }
 
-    public function testAUnitWhoseStatisticsWereNeverComputedHasNone(): void
+    public function testAUnitWhoseStatisticsWereNeverComputedHasNoneButKeepsItsName(): void
     {
         // The state of a database imported before the statistics existed, until stats:build is run.
-        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$this->parcel(1)], null);
+        $outline = new CadastralUnitOutline(self::JICIN, 'Jičín', [
+            [[[15.0, 50.0], [15.5, 50.0], [15.5, 50.25], [15.0, 50.25], [15.0, 50.0]]],
+        ]);
+        $this->repository->replaceUnit(new CadastralUnit(self::JICIN, 'Jičín'), [$outline, $this->parcel(1)], null);
 
         $units = $this->decode($this->get('/api/units'))['units'];
 
         self::assertNull($units[0]['statistics']);
-        self::assertNull($units[0]['labelPoint']);
         self::assertSame(1, $units[0]['parcelCount']);
+        // The point inside the outline is not known yet; the middle of the parcels stands in for it.
+        self::assertSame([15.375, 50.625], $units[0]['labelPoint']);
     }
 
     public function testUnitsIsAnEmptyListBeforeTheFirstImport(): void

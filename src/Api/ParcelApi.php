@@ -178,7 +178,7 @@ final class ParcelApi
                 'parcelCount' => $row['parcel_count'],
                 // A unit can be imported and still have no parcels, and then no extent either.
                 'extent' => $row['min_lon'] === null ? null : $this->boundingBox($row),
-                'labelPoint' => $row['label_lon'] === null ? null : [$row['label_lon'], $row['label_lat']],
+                'labelPoint' => $this->labelPoint($row),
                 'statistics' => $this->statistics($row, $landTypes[$row['code']] ?? []),
             ], $this->parcels->units()),
         ]);
@@ -252,6 +252,31 @@ final class ParcelApi
     private function referencePoint(array $row): ?array
     {
         return $row['ref_lon'] === null ? null : [$row['ref_lon'], $row['ref_lat']];
+    }
+
+    /**
+     * Where the map writes the name of the unit. The import stores a point inside the outline;
+     * a database imported before that has none until `stats:build` is run, and its names go to
+     * the middle of the parcels meanwhile, so that the map is never without them.
+     *
+     * @param array<string, mixed> $row a row of ParcelRepository::units()
+     *
+     * @return array{float, float}|null [lon, lat]; null for a unit without parcels
+     */
+    private function labelPoint(array $row): ?array
+    {
+        if ($row['label_lon'] !== null) {
+            return [$row['label_lon'], $row['label_lat']];
+        }
+
+        if ($row['min_lon'] === null) {
+            return null;
+        }
+
+        return [
+            round(($row['min_lon'] + $row['max_lon']) / 2, 7),
+            round(($row['min_lat'] + $row['max_lat']) / 2, 7),
+        ];
     }
 
     /**
