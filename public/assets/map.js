@@ -11,6 +11,14 @@ const UNITS = 'units';
 // Below this zoom a parcel is a few pixels wide and outlines would only blacken the map.
 const OUTLINES_FROM_ZOOM = 14;
 
+// The two base layers. The street map is the default; the aerial photo is the choice of the user.
+const DEFAULT_BASE = 'map';
+
+// The orthophoto of the Czech Republic, a public tile service of CUZK in the same tile scheme as
+// OpenStreetMap. Its address has the row before the column, and its tiles end at zoom 20.
+const AERIAL_TILES = 'https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/{z}/{y}/{x}';
+const AERIAL_MAX_ZOOM = 20;
+
 const SELECTED_COLOR = '#ffe600';
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
 
@@ -119,6 +127,21 @@ export function createMap(container, meta, units, handlers) {
             });
         },
 
+        /**
+         * Switches the base layer and restyles the parcels to stay readable on it.
+         *
+         * @param {'map'|'aerial'} base
+         */
+        setBase(base) {
+            styleLoaded.then(() => {
+                map.setLayoutProperty('osm', 'visibility', visibility(base === 'map'));
+                map.setLayoutProperty('aerial', 'visibility', visibility(base === 'aerial'));
+                map.setPaintProperty('parcel-fill', 'fill-opacity', parcelFillOpacity(base));
+                map.setPaintProperty('parcel-outline', 'line-color', parcelOutlineColor(base));
+                map.setPaintProperty('unit-outline', 'line-color', unitOutlineColor(base));
+            });
+        },
+
         /** Marks one parcel as the selected one; null selects nothing. */
         select(id) {
             setParcelState(selectedId, {selected: false});
@@ -129,8 +152,9 @@ export function createMap(container, meta, units, handlers) {
 }
 
 /**
- * The picture, bottom layer first: the OpenStreetMap base, parcels coloured by land type,
- * parcel outlines, outlines of the cadastral units and their names.
+ * The picture, bottom layer first: the base (the OpenStreetMap street map or the aerial photo of
+ * CUZK, one of them visible), parcels coloured by land type, parcel outlines, outlines of the
+ * cadastral units and their names.
  */
 function mapStyle(meta, units) {
     return {
@@ -144,6 +168,14 @@ function mapStyle(meta, units) {
                 attribution:
                     '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">'
                     + 'přispěvatelé OpenStreetMap</a>',
+            },
+            aerial: {
+                type: 'raster',
+                tiles: [AERIAL_TILES],
+                tileSize: 256,
+                maxzoom: AERIAL_MAX_ZOOM,
+                attribution:
+                    'Letecké snímky © <a href="https://www.cuzk.gov.cz/" target="_blank" rel="noopener">ČÚZK</a>',
             },
             [SOURCE]: {
                 type: 'vector',
@@ -164,7 +196,14 @@ function mapStyle(meta, units) {
             },
         },
         layers: [
-            {id: 'osm', type: 'raster', source: 'osm'},
+            {id: 'osm', type: 'raster', source: 'osm', layout: {visibility: visibility(DEFAULT_BASE === 'map')}},
+            // A hidden layer downloads nothing: the photo is requested from CUZK only when it is switched on.
+            {
+                id: 'aerial',
+                type: 'raster',
+                source: 'aerial',
+                layout: {visibility: visibility(DEFAULT_BASE === 'aerial')},
+            },
             {
                 id: 'parcel-fill',
                 type: 'fill',
@@ -172,13 +211,7 @@ function mapStyle(meta, units) {
                 'source-layer': PARCELS,
                 paint: {
                     'fill-color': ['case', isSelected, SELECTED_COLOR, landTypeColor(meta.landTypes)],
-                    // Dense when zoomed out, so the colours read as a land-use map; lighter when
-                    // zoomed in, so streets and houses of the base map show through.
-                    'fill-opacity': [
-                        'interpolate', ['linear'], ['zoom'],
-                        12, ['case', isSelected, 0.9, isHovered, 0.9, 0.7],
-                        17, ['case', isSelected, 0.75, isHovered, 0.75, 0.5],
-                    ],
+                    'fill-opacity': parcelFillOpacity(DEFAULT_BASE),
                 },
             },
             {
@@ -188,7 +221,7 @@ function mapStyle(meta, units) {
                 'source-layer': PARCELS,
                 minzoom: OUTLINES_FROM_ZOOM,
                 paint: {
-                    'line-color': ['case', isSelected, '#000000', 'rgba(40, 40, 40, 0.6)'],
+                    'line-color': parcelOutlineColor(DEFAULT_BASE),
                     'line-width': [
                         'interpolate', ['linear'], ['zoom'],
                         OUTLINES_FROM_ZOOM, ['case', isSelected, 2.5, 0.3],
@@ -202,7 +235,7 @@ function mapStyle(meta, units) {
                 source: SOURCE,
                 'source-layer': UNITS,
                 paint: {
-                    'line-color': '#3b1f5e',
+                    'line-color': unitOutlineColor(DEFAULT_BASE),
                     'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 14, 2.5],
                 },
             },
@@ -227,6 +260,38 @@ function mapStyle(meta, units) {
             },
         ],
     };
+}
+
+function visibility(visible) {
+    return visible ? 'visible' : 'none';
+}
+
+/**
+ * How strongly the parcels cover the base layer.
+ *
+ * On the street map they are dense when zoomed out, so the colours read as a land-use map, and
+ * lighter when zoomed in, so streets and houses show through. On the aerial photo they are much
+ * lighter throughout: there the photo is the point and the colour only a tint.
+ */
+function parcelFillOpacity(base) {
+    const [far, near, farMarked, nearMarked] = base === 'aerial' ? [0.35, 0.15, 0.6, 0.45] : [0.7, 0.5, 0.9, 0.75];
+
+    return [
+        'interpolate', ['linear'], ['zoom'],
+        12, ['case', isSelected, farMarked, isHovered, farMarked, far],
+        17, ['case', isSelected, nearMarked, isHovered, nearMarked, near],
+    ];
+}
+
+/** Dark lines get lost on a photo of fields and roofs, so there the outlines are light. */
+function parcelOutlineColor(base) {
+    return base === 'aerial'
+        ? ['case', isSelected, SELECTED_COLOR, 'rgba(255, 255, 255, 0.85)']
+        : ['case', isSelected, '#000000', 'rgba(40, 40, 40, 0.6)'];
+}
+
+function unitOutlineColor(base) {
+    return base === 'aerial' ? '#ffffff' : '#3b1f5e';
 }
 
 /** "Take the land type of the parcel and look its colour up in the legend." */

@@ -66,6 +66,10 @@ async function start() {
     const filter = createFilter(document.getElementById('filter'), meta.landTypes, (state) => map.setFilter(state));
     map.setFilter(filter.state());
 
+    const base = document.getElementById('base');
+    base.addEventListener('change', (event) => map.setBase(event.target.value));
+    base.hidden = false;
+
     foldWhenCovered(filter.root, legend);
     foldWhenCovered(legend, filter.root);
 

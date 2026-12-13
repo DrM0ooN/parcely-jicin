@@ -18,6 +18,11 @@
         <div id="map" class="map"></div>
 
         <div class="controls">
+            <div id="base" class="switch" role="radiogroup" aria-label="Podklad mapy" hidden>
+                <label><input type="radio" name="base" value="map" checked><span>Mapa</span></label>
+                <label><input type="radio" name="base" value="aerial"><span>Letecká</span></label>
+            </div>
+
             <details id="filter" class="filter" hidden>
                 <summary>Filtr <span id="filter-badge" class="filter__badge" hidden>zapnutý</span></summary>
 

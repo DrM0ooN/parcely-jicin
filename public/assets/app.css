@@ -66,6 +66,7 @@ body {
 .panel,
 .legend,
 .filter,
+.switch,
 .message {
     z-index: 2;
     box-sizing: border-box;
@@ -199,6 +200,39 @@ body {
     display: flex;
     align-items: flex-start;
     gap: 8px;
+}
+
+/* A choice between two states, drawn as one button with two halves. */
+.switch {
+    display: flex;
+    overflow: hidden;
+    font-size: 0.87rem;
+    font-weight: 600;
+}
+
+.switch label {
+    cursor: pointer;
+}
+
+/* The radio button itself is not drawn; the half that belongs to it shows its state. */
+.switch input {
+    position: absolute;
+    opacity: 0;
+}
+
+.switch span {
+    display: block;
+    padding: 0.4rem 0.8rem;
+}
+
+.switch input:checked + span {
+    background: #24303a;
+    color: #fff;
+}
+
+.switch input:focus-visible + span {
+    outline: 2px solid #0b5cad;
+    outline-offset: -2px;
 }
 
 .filter {
