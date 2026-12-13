@@ -1,4 +1,4 @@
-// The map itself: what is drawn, in which order and in which colours.
+// The map itself: what is drawn, in which order and in which colours, and what the mouse does.
 // MapLibre GL JS draws everything on the graphics card; this file only describes the picture.
 
 import * as maplibregl from '/vendor/maplibre-gl/maplibre-gl.mjs';
@@ -12,6 +12,11 @@ const UNITS = 'units';
 const OUTLINES_FROM_ZOOM = 14;
 
 const UNKNOWN_LAND_TYPE_COLOR = '#cccccc';
+
+// "Feature state" is a note the page attaches to a parcel by its id. The layers below read
+// it, so highlighting a parcel is one cheap call and no tile is loaded or parsed again.
+// A parcel cut in two by a tile border has the same id in both tiles and lights up whole.
+const isHovered = ['boolean', ['feature-state', 'hover'], false];
 
 /**
  * @param {HTMLElement} container
@@ -40,6 +45,33 @@ export function createMap(container, meta, units, handlers) {
     map.keyboard.disableRotation();
     map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
     map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-right');
+
+    let hoveredId = null;
+
+    function setParcelState(id, state) {
+        if (id !== null) {
+            map.setFeatureState({source: SOURCE, sourceLayer: PARCELS, id}, state);
+        }
+    }
+
+    /** The id of the parcel under a point of the screen, or null. */
+    function parcelAt(point) {
+        const [parcel] = map.queryRenderedFeatures(point, {layers: ['parcel-fill']});
+
+        return parcel === undefined ? null : parcel.id;
+    }
+
+    function hover(id) {
+        if (id !== hoveredId) {
+            setParcelState(hoveredId, {hover: false});
+            setParcelState(id, {hover: true});
+            hoveredId = id;
+            map.getCanvas().style.cursor = id === null ? '' : 'pointer';
+        }
+    }
+
+    map.on('mousemove', (event) => hover(parcelAt(event.point)));
+    map.on('mouseout', () => hover(null));
 
     map.on('zoom', () => handlers.onZoom(map.getZoom()));
     handlers.onZoom(map.getZoom());
@@ -93,8 +125,8 @@ function mapStyle(meta, units) {
                     // zoomed in, so streets and houses of the base map show through.
                     'fill-opacity': [
                         'interpolate', ['linear'], ['zoom'],
-                        12, 0.7,
-                        17, 0.5,
+                        12, ['case', isHovered, 0.9, 0.7],
+                        17, ['case', isHovered, 0.75, 0.5],
                     ],
                 },
             },
