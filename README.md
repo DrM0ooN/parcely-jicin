@@ -122,16 +122,19 @@ Po spuštění se mapa otevře nad vším, co je naimportované.
 
 - **Přehled okresu.** Dokud je na obrazovce celý okres, mapa místo parcel vybarví celá katastrální
   území podle jednoho ukazatele. V legendě vlevo dole se volí mezi dvěma: „Podíl orné půdy“
-  a „Typická velikost parcely orné půdy“ (co přesně znamenají, je v zápisníku). Území pod myší se
-  zvýrazní a kartička u myši ukáže jeho název, počet parcel a oba ukazatele. Kliknutí na území
-  k němu mapu přiblíží.
+  a „Typická velikost parcely orné půdy“ (co přesně znamenají, je v zápisníku). Území pod myší si
+  nechá plnou barvu a dostane výrazný obrys, ostatní trochu vyblednou, a kartička u myši ukáže
+  jeho název, počet parcel a oba ukazatele. Kliknutí na území k němu mapu přiblíží.
 - Při přibližování se přehled mezi přiblížením 10,5 a 12 plynule rozplyne a objeví se parcely;
   při oddalování naopak. Zaškrtávátko **Přehled okresu** vlevo nahoře přehled vypne a mapa pak
   ukazuje parcely na všech přiblíženích.
 - Parcely jsou obarvené podle druhu pozemku; barvy vysvětluje legenda vlevo dole (jde sbalit).
 - Kolečkem myši nebo tlačítky vlevo nahoře se přibližuje. Do přiblížení 13 jsou vidět jen větší
   parcely, od přiblížení 14 všechny i s hranicemi. Legenda na to upozorňuje.
-- Parcela pod myší se zvýrazní. Kliknutí ji vybere (žlutě) a vpravo otevře panel: parcelní číslo,
+- Parcela pod myší dostane výrazný obrys (na mapě tmavý, na leteckém snímku bílý) a silněji se
+  vykreslí i hranice katastrálního území, ve kterém leží; nic dalšího se nemění, aby mapa pod
+  myší netmavla. Kliknutí parcelu vybere (žlutě, ostatní parcely přitom trochu zblednou, dokud
+  se panel nezavře) a vpravo otevře panel: parcelní číslo,
   katastrální území, obec, výměra, druh pozemku, způsob využití, budova, datum poslední změny
   a odkaz do Nahlížení do KN. Panel zavře křížek, klávesa Esc nebo kliknutí mimo parcely.
   Když je kliknutá parcela na obrazovce malá, mapa k ní plynule přiletí (nejvýš na přiblížení 18)
@@ -190,7 +193,8 @@ odpověď 204, adresa mimo přiblížení 8 až 16 odpověď 404.
 bin/console        vstupní bod pro příkazy z terminálu; tady se skládají objekty dohromady
 public/            webový kořen: front controller (index.php) a stránka s mapou (index.html)
 public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js,
-                   přehled okresu: overview.js (ukazatele a třídy barev) a unit-card.js (kartička u myši)
+                   přehled okresu: overview.js (ukazatele a třídy barev) a unit-card.js (kartička u myši),
+                   fade.js (plynulé rozsvícení a zhasnutí zvýraznění pod myší)
 public/vendor/     MapLibre GL JS, knihovna, která mapu kreslí
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
 src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList)
@@ -371,11 +375,23 @@ Stránka je složená z malých modulů, které si prohlížeč načte sám (`<s
 a `filter.js` jsou panel, legenda a filtr, `api.js` mluví s PHP, `format.js` formátuje čísla
 a data česky. Žádný npm, žádný bundler.
 
-**Zvýraznění parcely nepřekresluje dlaždice.**
+**Zvýraznění nepřekresluje dlaždice.**
 MapLibre umí k prvku mapy podle jeho identifikátoru připsat poznámku („feature state“) a vrstva
-si ji při kreslení přečte. Najetí myší i výběr jsou tedy jedno levné volání a žádná dlaždice se
-znovu nestahuje ani nezpracovává. Identifikátor prvku v dlaždici je číslo parcely, takže parcela
-rozříznutá hranicí dlaždic má v obou dlaždicích stejný a zvýrazní se celá.
+si ji při kreslení přečte. Najetí myší je tedy levné volání a žádná dlaždice se znovu nestahuje
+ani nezpracovává. Identifikátor prvku v dlaždici je číslo parcely, takže parcela rozříznutá
+hranicí dlaždic má v obou dlaždicích stejný a zvýrazní se celá.
+
+**Co má být plynulé, musí být hodnota celé vrstvy, nebo si to animuji sám.**
+MapLibre plynule mění jen hodnoty, které platí pro celou vrstvu; změnu poznámky u jedné parcely
+provede skokem. Zvýraznění pod myší si proto držím jako číslo od 0 do 1 a malý pomocník
+(`fade.js`) ho s každým snímkem posune; cesta z jednoho konce na druhý trvá 150 ms. Při rychlém
+pohybu myši tak parcely za kurzorem dohasínají a nic neproblikne. Vybranou parcelu naopak kreslím
+ve vlastní vrstvě z tvaru, který vrátilo API. Krytí ostatních parcel pak nezávisí na žádné
+jednotlivé parcele, je to hodnota celé vrstvy, a jejich zblednutí při výběru animuje MapLibre
+sám. Stejně funguje přehled okresu: přes všechna území leží bílý závoj, jehož sílu mění MapLibre,
+a území pod myší z něj vyjímá jeho vlastní číslo od 0 do 1. Vedlejší účinek: vybraná parcela se
+ukáže až s odpovědí API, ne hned při kliknutí, a při oddálení má přesný tvar, ne zjednodušený
+tvar z dlaždice.
 
 **Názvy katastrálních území nejsou v dlaždicích, ale v API.**
 Obrys území přichází rozřezaný do dlaždic, popisek vzatý z dlaždic by se opakoval v každé z nich.
@@ -594,6 +610,13 @@ měnit nechtěl.
   parcel orné půdy v tomhle území, seřazené“ si SQLite vyřídila z indexu pro filtr (druh
   pozemku, výměra): ten je správně seřazený, jenže vede přes ornou půdu celého okresu, a to
   240krát. Když jsem v dotazu jmenoval index podle území, klesl výpočet na 0,5 s.
+- Obrys parcely pod myší jsem nejdřív kreslil od přiblížení 12, kde se parcely objevují. Dlaždice
+  pohledu na přiblížení 12,3 pak byly připravené za 797 a 903 ms; před změnou to bylo 223
+  a 443 ms. Vrstva s čarami totiž znamená, že MapLibre pro každou parcelu v dlaždici připraví
+  i geometrii čar, ať se nakonec nakreslí jediná. Obrys proto začíná až na přiblížení 14, kde
+  parcely hranice stejně mají a geometrie čar už existuje; níž parcelu pod myší jen zesvětlím,
+  k čemuž stačí geometrie výplně. Po úpravě byly dlaždice téhož pohledu připravené za 432 až
+  495 ms (osm měření).
 - `/api/meta` trvá 19,5 ms, ačkoli jen sčítá 240 řádků. Sloupec s časem importu je v tabulce
   až za obrysem a SQLite musí u každého řádku dlouhý obrys přeskočit; zjištění verze dat tak
   stojí 5 ms a souhrn dalších 5 až 7 ms. Hotových dlaždic se to netýká, ty se posílají dřív,
@@ -909,3 +932,21 @@ mapy; let trvá 700 ms.
 
 Medián snímku byl ve všech případech 6,1 ms, nejdelší snímek 30 ms, žádná dlouhá úloha
 a prázdná konzole.
+
+**Zvýraznění pod myší a výběr.** Okno 1366 × 768, hotové dlaždice. Skript přejel myší mapu
+dvakrát úhlopříčně po 6 px a pak čtyřikrát rychle (naměřených asi 4 000 px za sekundu). Každý
+řádek jsou čtyři průchody.
+
+| Co jsem zkusil | Medián snímku | Nejdelší snímek ve čtyřech průchodech |
+|---|---|---|
+| Myš přes parcely na přiblížení 16 | 6,1 ms | 6,5 až 12,2 ms |
+| Myš přes parcely na přiblížení 14 | 6,1 ms | 6,4 až 12,4 ms |
+| Myš přes parcely na přiblížení 13 | 6,1 ms | 12,3 až 33,2 ms |
+| Myš přes parcely na přiblížení 12,3 | 6,1 ms | 12,2 až 24,6 ms |
+| Výběr tří parcel po sobě na přiblížení 16 a zavření panelu | 6,1 ms (jednou 15,4 ms) | 12,1 až 24,3 ms |
+| Myš přes území v přehledu okresu | 6,1 ms | 12,3 až 32,3 ms |
+
+Žádná dlouhá úloha a prázdná konzole. Ve dvou ze čtyř průchodů prohlížeč po část jedné nebo dvou
+zkoušek kreslil snímky po 21 ms místo po 6 ms (jednou na přiblížení 13, jednou při výběru a nad
+přehledem). Totéž dělal ve stejném sezení i před touhle změnou, ve většině zkoušek jednoho
+ze dvou průchodů, takže to zvýraznění nepřičítám.
