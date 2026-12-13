@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ParcelMap\Api;
 
+use ParcelMap\Domain\LabelPoint;
 use ParcelMap\Http\Request;
 use ParcelMap\Http\Response;
 use ParcelMap\Storage\ParcelRepository;

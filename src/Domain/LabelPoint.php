@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ParcelMap\Api;
+namespace ParcelMap\Domain;
 
 /**
  * Finds the place for the name of a cadastral unit on the map.

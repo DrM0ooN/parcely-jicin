@@ -170,9 +170,9 @@ public/            webový kořen: front controller (index.php) a stránka s map
 public/assets/     styl a JavaScript stránky: app.js, map.js, panel.js, legend.js, filter.js, api.js, format.js
 public/vendor/     MapLibre GL JS, knihovna, která mapu kreslí
 resources/         seznam katastrálních území okresu a číselníky (druh pozemku, způsob využití)
-src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList), bod pro název území (LabelPoint)
+src/Api/           JSON API (ParcelApi), číselníky s českými názvy (CodeList)
 src/Cli/           příkazy pro bin/console (doctor, import, tiles:build)
-src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty
+src/Domain/        Parcel, CadastralUnit, CadastralUnitOutline – neměnné datové objekty; LabelPoint – bod pro název území
 src/Environment/   kontrola a oprava nastavení PHP
 src/Http/          Request, Response, Router a registrace rout (App)
 src/Import/        stažení souborů ČÚZK (HttpDownloader), čtení XML (CpxReader), import území (ParcelImporter)

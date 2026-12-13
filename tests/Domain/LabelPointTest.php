@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace ParcelMap\Tests\Api;
+namespace ParcelMap\Tests\Domain;
 
-use ParcelMap\Api\LabelPoint;
+use ParcelMap\Domain\LabelPoint;
 use PHPUnit\Framework\TestCase;
 
 final class LabelPointTest extends TestCase
