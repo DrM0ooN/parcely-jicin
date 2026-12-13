@@ -9,7 +9,8 @@ informace o ní. Backend je v čistém PHP bez frameworku, data jsou v SQLite.
 ## Požadavky
 
 - **PHP 8.2 nebo novější** s rozšířeními `pdo_sqlite`, `xmlreader`, `zip`, `zlib` a `openssl`.
-- Nic dalšího: žádný databázový server, žádný Docker. Composer je potřeba jen pro spuštění testů.
+- Nic dalšího: žádný databázový server, žádný Docker. Jen pro spuštění testů je potřeba Composer
+  a rozšíření `mbstring` (vyžaduje ho PHPUnit, aplikace sama ne).
 
 Jestli je PHP nastavené správně, ověří příkaz:
 
@@ -29,7 +30,7 @@ php bin/console doctor
 ```
 
 `--fix-ini` vytvoří `php.ini` z přibalené šablony `php.ini-development` a zapne v něm jen chybějící
-rozšíření. Existující `php.ini` před úpravou zazálohuje.
+rozšíření, včetně `mbstring` pro testy. Existující `php.ini` před úpravou zazálohuje.
 
 ## Import dat
 
@@ -100,9 +101,9 @@ vendor/bin/phpunit
 
 Testy nechodí na síť: stahování v nich zastupuje třída, která se vůči importu chová jako server ČÚZK.
 
-**Windows:** PHPUnit potřebuje rozšíření `mbstring`, které samotná aplikace nepoužívá, a proto ho
-`doctor --fix-ini` nezapíná. Před `composer install` je potřeba v `php.ini` odkomentovat řádek
-`extension=mbstring`. Cestu k `php.ini` vypíše `php bin/console doctor`.
+PHPUnit potřebuje rozšíření `mbstring`, které samotná aplikace nepoužívá. `doctor` proto jeho
+chybění hlásí jen jako varování, ne jako chybu, a `doctor --fix-ini` ho ve Windows zapne spolu
+s ostatními.
 
 ## Zápisník
 
@@ -171,7 +172,7 @@ stahují jeden po druhém s krátkou pauzou, ať server ČÚZK zbytečně nezat�
 - `XMLReader` při poškozeném souboru vypíše varování PHP, i když jsou chyby knihovny libxml
   přepnuté na „jen sbírat“. Přišel jsem na to až testem s useknutým souborem.
 - PHPUnit vyžaduje rozšíření `mbstring`, které na čerstvé instalaci PHP ve Windows není zapnuté.
-  Aplikace sama ho nepotřebuje.
+  Aplikace sama ho nepotřebuje. `doctor` ho proto vede jako nepovinné.
 
 ### Co jsem naměřil: import
 

@@ -32,6 +32,14 @@ final class DoctorCommand implements Command
         'openssl' => 'HTTPS downloads from CUZK',
     ];
 
+    /**
+     * Extensions the application itself never uses. Missing ones are a
+     * warning, not a failure: the app runs, only the named tool does not.
+     */
+    private const OPTIONAL_EXTENSIONS = [
+        'mbstring' => 'only needed to run the tests (PHPUnit)',
+    ];
+
     public function __construct(
         private readonly Config $config,
         private readonly PhpIniEditor $iniEditor,
@@ -68,7 +76,8 @@ final class DoctorCommand implements Command
             $problems++;
         }
 
-        $missing = $this->missingExtensions();
+        $missing = $this->missingExtensions(self::REQUIRED_EXTENSIONS);
+        $missingOptional = $this->missingExtensions(self::OPTIONAL_EXTENSIONS);
 
         foreach (self::REQUIRED_EXTENSIONS as $extension => $purpose) {
             if (in_array($extension, $missing, true)) {
@@ -76,6 +85,14 @@ final class DoctorCommand implements Command
                 $problems++;
             } else {
                 $output->ok(sprintf('extension %s', $extension));
+            }
+        }
+
+        foreach (self::OPTIONAL_EXTENSIONS as $extension => $purpose) {
+            if (in_array($extension, $missingOptional, true)) {
+                $output->warn(sprintf('extension %s is not loaded - %s', $extension, $purpose));
+            } else {
+                $output->ok(sprintf('extension %s (optional)', $extension));
             }
         }
 
@@ -97,8 +114,8 @@ final class DoctorCommand implements Command
 
         $output->line();
 
-        if ($missing !== []) {
-            $this->printExtensionHint($missing, $output);
+        if ($missing !== [] || $missingOptional !== []) {
+            $this->printExtensionHint([...$missing, ...$missingOptional], $output);
             $output->line();
         }
 
@@ -110,12 +127,14 @@ final class DoctorCommand implements Command
     }
 
     /**
-     * @return list<string>
+     * @param array<string, string> $extensions extension name => purpose
+     *
+     * @return list<string> names of those that are not loaded
      */
-    private function missingExtensions(): array
+    private function missingExtensions(array $extensions): array
     {
         return array_values(array_filter(
-            array_keys(self::REQUIRED_EXTENSIONS),
+            array_keys($extensions),
             static fn (string $extension): bool => !extension_loaded($extension),
         ));
     }
@@ -147,7 +166,7 @@ final class DoctorCommand implements Command
      */
     private function printExtensionHint(array $missing, Output $output): void
     {
-        $output->line('How to fix the missing extensions:');
+        $output->line('How to enable the missing extensions:');
 
         switch (PHP_OS_FAMILY) {
             case 'Windows':
@@ -155,7 +174,7 @@ final class DoctorCommand implements Command
                 $output->line('  (creates or updates php.ini and enables: ' . implode(', ', $missing) . ')');
                 break;
             case 'Linux':
-                $output->line('  Debian/Ubuntu: sudo apt install php-sqlite3 php-zip php-xml');
+                $output->line('  Debian/Ubuntu: sudo apt install php-sqlite3 php-zip php-xml php-mbstring');
                 break;
             default:
                 $output->line('  Enable them in the php.ini reported by: php --ini');
@@ -179,10 +198,12 @@ final class DoctorCommand implements Command
             return 1;
         }
 
-        $missing = $this->missingExtensions();
+        // The optional ones are enabled as well: whoever fixes the php.ini
+        // this way should not have to edit it by hand later to run the tests.
+        $missing = $this->missingExtensions(self::REQUIRED_EXTENSIONS + self::OPTIONAL_EXTENSIONS);
 
         if ($missing === []) {
-            $output->line('Nothing to fix - all required extensions are loaded.');
+            $output->line('Nothing to fix - all extensions are loaded.');
 
             return 0;
         }
