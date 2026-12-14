@@ -300,25 +300,20 @@ měření v [docs/mereni.md](docs/mereni.md).
 
 ### Hlavní rozhodnutí
 
-- **Data stahuji předem, ne živě z WFS.** WFS vrátí na jeden dotaz nejvýš 30 000 parcel a 10 000 ha,
-  okres má přes 88 000 ha, a předvedení nemá záviset na cizí službě. Import je opakovatelný příkaz.
-- **Datová sada CPX po katastrálních územích, souřadnice ETRS89.** Na rozdíl od základní sady
-  INSPIRE obsahuje druh pozemku a způsob využití a odpadá převod ze S-JTSK.
-- **Čisté PHP bez frameworku a bez běhových závislostí, data v SQLite.** Ke spuštění stačí samotné PHP.
-- **XML čtu proudově přímo ze ZIPu.** Soubor Jičína má po rozbalení 239 MB. `XMLReader` přeskakuje
-  všechno, co není parcela, a import si vystačí s několika MiB paměti.
-- **Import nahradí celé katastrální území v jedné transakci.** Dá se opakovat a při chybě zůstanou
-  v databázi původní data.
-- **Mapa dostává vektorové dlaždice, které staví PHP.** Prohlížeč stahuje jen to, co je vidět,
-  a kreslí grafická karta. Hotové dlaždice leží na disku ve složce podle verze dat a server je
-  posílá dřív, než sestaví zbytek aplikace.
+- **Data stahuji předem, ne živě z WFS.** WFS, živá služba ČÚZK, vrátí na jeden dotaz nejvýš
+  30 000 parcel a 10 000 ha, okres má přes 88 000 ha, a předvedení nemá záviset na cizí službě.
+  Z otevřených dat ČÚZK jsem vybral sadu CPX, která u parcely uvádí i druh pozemku a způsob
+  využití. Import je opakovatelný příkaz.
+- **Čisté PHP bez frameworku a bez běhových závislostí, data v SQLite.** Databáze je jediný
+  soubor a ke spuštění stačí samotné PHP.
+- **Mapa dostává vektorové dlaždice, které staví PHP.** Mapa je rozdělená na čtverce a každý
+  čtverec je malý soubor s tvary parcel. PHP je staví z databáze a hotové ukládá na disk.
+  Prohlížeč stahuje jen čtverce, které jsou vidět, a kreslí je grafická karta.
 - **Co je v dlaždici, řídí jedno pravidlo.** Od přiblížení 14 všechny parcely. Při větším oddálení
   jen ty, které zaberou aspoň 4 pixely obrazovky, a jejich tvary zjednodušené o osminu pixelu.
 - **Při oddálení mapa ukazuje přehled okresu.** Parcela je tam menší než pixel, proto mapa vybarví
   celá katastrální území podle statistik spočítaných při importu. Při přiblížení se přehled plynule
   prolne do parcel.
-- **Rozhoduje měření, ne plán.** Režim WAL v SQLite a autoloader Composeru stály každý požadavek
-  dohromady přes 15 ms. Po změření jsem obojí vyměnil.
 
 ### Co mě překvapilo
 
