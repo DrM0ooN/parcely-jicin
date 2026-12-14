@@ -317,15 +317,15 @@ měření v [docs/mereni.md](docs/mereni.md).
 
 ### Co mě překvapilo
 
-- Soubor jednoho katastrálního území má 7,5 MB v ZIPu a 239 MB po rozbalení; parcely jsou v něm menšina.
-- Souřadnice v souborech ETRS89 jsou v pořadí šířka, délka, tedy opačně, než čekají mapové knihovny.
-- Katastrální území není obec: Robousy jsou samostatné území, ale jejich parcely patří pod obec Jičín.
-- Dotaz do prostorového indexu R\*Tree nejdřív nevracel nic a nehlásil chybu. PDO posílá čísla jako
-  text; pomohlo přetypování přímo v SQL.
-- MapLibre od verze 6 existuje už jen jako moduly JavaScriptu (`.mjs`).
-- Celý okres se kreslí snáz než samotné město, protože pole a lesy jsou velké: na přiblížení 10 se
-  vykreslí 62 % plochy okresu, u čtyř území kolem Jičína jen 45 %.
-- Vestavěný server PHP spuštěný jako `localhost:8080` poslouchal ve Windows jen na IPv6.
+- Katastrální území není obec: okres Jičín má 240 katastrálních území, ale jen 111 obcí. Robousy
+  jsou samostatné území, ale jejich parcely patří pod obec Jičín.
+- Soubor jednoho katastrálního území má 7,5 MB v ZIPu a 239 MB po rozbalení, přes třicetkrát
+  víc, a parcely jsou v něm menšina. Proto ho nečtu celý do paměti, ale po částech.
+- Souřadnice ve stažených souborech jsou v pořadí šířka, délka, tedy opačně, než čekají mapové
+  knihovny.
+- Celý okres se při oddálení kreslí snáz než samotné město. Pole a lesy jsou velké, takže
+  pravidlo 4 pixelů jich většinu ponechá: na přiblížení 10 se vykreslí 62 % plochy okresu,
+  ale u čtyř území kolem Jičína jen 45 %, protože ve městě jsou parcely drobné.
 
 ### Výkon ve zkratce
 
