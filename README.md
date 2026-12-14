@@ -294,8 +294,9 @@ s ostatními.
 
 ## Zápisník
 
-Tady je to podstatné ve zkratce. Úplný zápisník se všemi 36 rozhodnutími a vším, co mě po cestě
-překvapilo, je v [docs/zapisnik.md](docs/zapisnik.md), všechna měření v [docs/mereni.md](docs/mereni.md).
+Tady je to podstatné ve zkratce. Úplný zápisník se všemi 36 rozhodnutími, vším, co mě po cestě
+překvapilo, a dalšími náměty na pokračování je v [docs/zapisnik.md](docs/zapisnik.md), všechna
+měření v [docs/mereni.md](docs/mereni.md).
 
 ### Hlavní rozhodnutí
 
@@ -347,26 +348,24 @@ Měřeno 13. 12. 2026 na vývojovém počítači (Windows 11, PHP 8.4.28, grafic
 
 ### Co bych s více časem udělal jinak
 
-- **Dlaždice jen s územími pro první pohled.** Pohled na celý okres stáhne 697 KiB dlaždic
-  i s parcelami, které přehled okresu zakrývá. Malá samostatná sada dlaždic jen s hranicemi území
-  by první načtení zmenšila.
-- **Skutečný webový server místo vývojového.** Vestavěný server PHP vyřizuje jeden požadavek po
-  druhém, statické soubory nekomprimuje (samotná MapLibre má 1,7 MB) a bez opcache překládá
-  každý soubor PHP při každém požadavku znovu. Pro provoz bych použil běžný webový server
-  s opcache a kompresí; hotové dlaždice by pak mohl posílat rovnou on, bez PHP.
+- **Vlastníci.** Otevřená data neobsahují vlastníka ani list vlastnictví, a to je pro výkup
+  pozemků podstatné. Vedlo by to přes placené služby ČÚZK (dálkový přístup). Platí se tam za
+  každý výstup, takže bych vlastníka načítal až k parcele, o kterou je zájem.
+- **Automatické aktualizace.** Katastr se průběžně mění: parcely se dělí, slučují a vznikají
+  nové. Ze 240 souborů stažených 13. 12. jich 88 mělo na serveru datum změny z předchozího
+  týdne. ČÚZK soubory obnovuje jednou denně a import už pozná, které se změnily, jen ho zatím
+  spouštím ručně. Chybí spouštět ho každou noc automaticky a po změně jednoho území přestavět
+  jen jeho dlaždice; teď se zahodí všechny. Mapa by pak nebyla starší než zhruba den.
+- **Nasazení na server s přihlášením.** Teď aplikace běží jen na mém počítači na vývojovém
+  serveru PHP, který vyřizuje jeden požadavek po druhém. Na běžném webovém serveru by ji přes
+  adresu otevřel každý, komu dáme přístup, a zvládla by víc lidí najednou. Přibylo by
+  přihlášení; s údaji o vlastnících by bylo nutné.
 - **Slučování sousedních parcel stejného druhu při oddálení.** Teď malé parcely při oddálení
   vynechávám, takže na přiblížení 10 je vykresleno 62 % plochy okresu a v zástavbě zůstávají
-  mezery. Sloučené plochy by daly souvislý obraz a menší dlaždice. Chce to ale spolehlivé
-  sjednocování mnohoúhelníků, které jsem v čistém PHP psát nechtěl.
-- **PostGIS pro větší území.** Okresu SQLite stačí. Pro kraj nebo celou republiku bych přešel na
-  PostGIS, která umí dlaždice stavět sama a tvary slučovat a zjednodušovat.
-- **Přírůstkové aktualizace.** Import, který změní jediné území, zahodí všechny dlaždice. Šlo by
-  přestavět jen ty nad změněným územím.
-- **Testy JavaScriptu.** PHP má 263 testů, JavaScript žádný; mapu jsem zkoušel skriptem
-  v prohlížeči a ručně. Aspoň funkce bez mapy (třídy přehledu, formátování, filtr) by si testy
-  zasloužily.
-- **Vlastníci.** Otevřená data neobsahují vlastníka ani list vlastnictví, a to je pro výkup
-  pozemků podstatné. Vedlo by to přes placené služby ČÚZK.
+  mezery. Sousední parcely stejného druhu (třeba sad vedle sadu) by se při oddálení spojily do
+  jedné plochy a při přiblížení zase rozpadly na jednotlivé parcely. Obraz by byl souvislý
+  a dlaždice menší. Chce to spolehlivé sjednocování mnohoúhelníků, které jsem v čistém PHP psát
+  nechtěl; databáze PostGIS na to má hotovou funkci.
 
 ### Jak jsem používal AI
 

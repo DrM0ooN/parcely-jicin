@@ -1,8 +1,8 @@
 # Podrobný zápisník
 
 Úplný zápisník k projektu [Parcely – okres Jičín](../README.md): všechna rozhodnutí v pořadí,
-v jakém vznikala, a všechno, co mě po cestě překvapilo. Zkrácená verze je v README, čísla
-v [měření](mereni.md).
+v jakém vznikala, všechno, co mě po cestě překvapilo, a co bych s více časem udělal jinak.
+Zkrácená verze je v README, čísla v [měření](mereni.md).
 
 ## Rozhodnutí
 
@@ -311,8 +311,8 @@ je přehled pryč.
 
 Nevýhoda: protože jsou území a parcely ve stejných dlaždicích, stáhne prohlížeč pro pohled na
 okres i parcely, které přehled zakrývá (čísla jsou v měření). Samostatná sada dlaždic jen
-s územími by první načtení zmenšila; nechal jsem to být a je to první položka v README v části „Co bych
-s více časem udělal jinak“.
+s územími by první načtení zmenšila; nechal jsem to být a je to mezi náměty na konci tohoto
+souboru („Co bych s více časem udělal jinak“).
 
 ## Co mě překvapilo
 
@@ -404,3 +404,22 @@ s více časem udělal jinak“.
   až za obrysem a SQLite musí u každého řádku dlouhý obrys přeskočit; zjištění verze dat tak
   stojí 5 ms a souhrn dalších 5 až 7 ms. Hotových dlaždic se to netýká, ty se posílají dřív,
   než se databáze otevře.
+
+## Co bych s více časem udělal jinak
+
+Čtyři hlavní body jsou v [README](../README.md#co-bych-s-více-časem-udělal-jinak): vlastníci,
+automatické aktualizace, nasazení na server a slučování sousedních parcel při oddálení.
+Podrobněji k serveru a další náměty:
+
+- **Skutečný webový server místo vývojového.** Vestavěný server PHP vyřizuje jeden požadavek po
+  druhém, statické soubory nekomprimuje (samotná MapLibre má 1,7 MB) a bez opcache překládá
+  každý soubor PHP při každém požadavku znovu. Pro provoz bych použil běžný webový server
+  s opcache a kompresí; hotové dlaždice by pak mohl posílat rovnou on, bez PHP.
+- **Dlaždice jen s územími pro první pohled.** Pohled na celý okres stáhne 697 KiB dlaždic
+  i s parcelami, které přehled okresu zakrývá. Malá samostatná sada dlaždic jen s hranicemi území
+  by první načtení zmenšila.
+- **PostGIS pro větší území.** Okresu SQLite stačí. Pro kraj nebo celou republiku bych přešel na
+  PostGIS, která umí dlaždice stavět sama a tvary slučovat a zjednodušovat.
+- **Testy JavaScriptu.** PHP má 263 testů, JavaScript žádný; mapu jsem zkoušel skriptem
+  v prohlížeči a ručně. Aspoň funkce bez mapy (třídy přehledu, formátování, filtr) by si testy
+  zasloužily.
